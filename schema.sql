@@ -13,7 +13,8 @@ declare u uuid:=auth.uid(); d public.desk; r text:='guest'; s int:=(data->>'side
 begin
 select * into d from public.desk where id=1 for update;
 if u is not null then
-select split_part(email,'@',1) into name from auth.users where id=u;
+select split_part(email,'@',1) into name from auth.users where id=u and email ~ '^[a-z0-9_]{3,24}@login[.]tfc-holonet[.]invalid$';
+if name is null then raise exception 'Недопустимый логин'; end if;
 insert into public.staff(uid,login) values(u,name) on conflict(uid) do nothing;
 select rank,ban into r,blocked from public.staff where uid=u;
 if d.owner_id=u then r:='owner'; elsif blocked is not null then raise exception 'Блокировка: %',blocked; end if;
@@ -40,7 +41,7 @@ elsif action='history' and editor then
 return (select jsonb_agg(post order by id desc) from public.history where post->>'id'=data->>'id' and (post->>'side')::int=s);
 elsif action='save' and editor then
 if d.rev is distinct from (data->>'rev')::int then raise exception 'Конфликт версий. Скопируйте текст и обновите страницу'; end if;
-if not coalesce(jsonb_typeof(p)='object' and jsonb_typeof(p->'side')='number' and p->>'side'=s::text and p->>'id' ~ '^[0-9a-f-]{36}$' and jsonb_typeof(p->'cat')='number' and p->>'cat' ~ '^[0-5]$' and p->>'status' in ('draft','live','scheduled') and length(trim(p->>'title')) between 1 and 125 and length(p->>'body') between 1 and 40000 and length(p->>'lead') between 1 and 280 and length(p->>'stamp') between 1 and 30 and (p->>'img'='' or p->>'img' ~ '^img/[0-5][.]webp[?]v=1$' or p->>'img' like 'https://%') and (p->>'link'='' or p->>'link' like 'https://%') and length(p::text)<100000,false) then raise exception 'Проверьте поля и HTTPS-ссылки'; end if;
+if not coalesce(jsonb_typeof(p)='object' and jsonb_typeof(p->'side')='number' and p->>'side'=s::text and p->>'id' ~ '^[0-9a-f-]{36}$' and jsonb_typeof(p->'cat')='number' and p->>'cat' ~ '^[0-5]$' and p->>'status' in ('draft','live','scheduled') and length(trim(p->>'title')) between 1 and 125 and length(p->>'body') between 1 and 40000 and length(p->>'lead') between 1 and 280 and length(p->>'stamp') between 1 and 30 and (p->>'img'='' or p->>'img' ~ '^img/[0-5][.]webp[?]v=2$' or p->>'img' like 'https://%') and (p->>'link'='' or p->>'link' like 'https://%') and length(p::text)<100000,false) then raise exception 'Проверьте поля и HTTPS-ссылки'; end if;
 if p->>'status'='scheduled' and coalesce((p->>'due')::timestamptz,now())<=now() then raise exception 'Укажите будущее время'; end if;
 select x into oldpost from jsonb_array_elements(d.posts) x where x->>'id'=p->>'id';
 if oldpost is not null then

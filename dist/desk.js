@@ -6,7 +6,7 @@ async function api(path, body, auth = true) {
     headers,
     body: JSON.stringify(body),
   });
-  let json = await res.json();
+  let json = res.status === 204 ? {} : await res.json();
   if (!res.ok)
     throw Error(
       json.msg ||
@@ -122,6 +122,7 @@ async function account(a, id) {
       state = { role: "guest", posts: [] };
       dialog.close();
       render();
+      await sync();
       return;
     }
     if (!session) {
@@ -144,6 +145,11 @@ async function account(a, id) {
           ),
         reg ? "Создать аккаунт" : "Войти",
         async (v) => {
+          if(reg) {
+            const response = await fetch(config.url+"/auth/v1/settings",{headers:{apikey:config.key}});
+            if(response.ok && (await response.json()).mailer_autoconfirm===false)
+              throw Error("Регистрация по логину пока закрыта. Администратору нужно отключить Confirm email в Supabase.");
+          }
           let t = await api(
             "/auth/v1/" + (reg ? "signup" : "token?grant_type=password"),
             {

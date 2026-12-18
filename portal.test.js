@@ -63,9 +63,9 @@ test("SQL", async (t) => {
   await db.exec(
     "create role anon;create role authenticated; create schema auth;create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.uid',true),'')::uuid$$;insert into auth.users values ('" +
       id(1) +
-      "','boss@x'),('" +
+      "','boss@login.tfc-holonet.invalid'),('" +
       id(2) +
-      "','writer@x');",
+      "','writer@login.tfc-holonet.invalid');",
   );
   await db.exec(read("schema.sql"));
   await db.exec(read("schema.sql"));
