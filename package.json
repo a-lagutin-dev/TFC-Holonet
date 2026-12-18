@@ -1,0 +1,19 @@
+{
+  "name": "tfc-holonet",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fontsource/roboto": "^5.3.1",
+    "@fontsource/roboto-condensed": "^5.3.1",
+    "jsdom": "^31.3.0"
+  }
+}

@@ -1,0 +1,367 @@
+async function api(path, body, auth = true) {
+  const headers = { apikey: config.key, "Content-Type": "application/json" };
+  if (session && auth) headers.Authorization = "Bearer " + session.access_token;
+  let res = await fetch(config.url + path, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+  let json = await res.json();
+  if (!res.ok)
+    throw Error(
+      json.msg ||
+        json.message ||
+        json.error_description ||
+        "Не удалось выполнить запрос",
+    );
+  return json;
+}
+function remember(v) {
+  session = v;
+  localStorage.session = JSON.stringify(v);
+}
+async function rpc(action, data = {}) {
+  if (session && session.expires_at < Date.now() / 1000 + 60)
+    remember(
+      await api(
+        "/auth/v1/token?grant_type=refresh_token",
+        { refresh_token: session.refresh_token },
+        false,
+      ),
+    );
+  return api("/rest/v1/rpc/holo", { action, data: { side, ...data } });
+}
+async function sync() {
+  state = await rpc("read");
+  render();
+}
+function input(n, t, type = "text", v = "", attr = "required") {
+  return (
+    "<label>" +
+    t +
+    (type === "area"
+      ? '<textarea name="' + n + '" ' + attr + ">" + esc(v) + "</textarea>"
+      : '<input name="' +
+        n +
+        '" type="' +
+        type +
+        '" value="' +
+        esc(v) +
+        '" ' +
+        attr +
+        ">") +
+    "</label>"
+  );
+}
+function options(name, arr, v) {
+  return (
+    '<select aria-label="' +
+    name +
+    '" name="' +
+    name +
+    '">' +
+    arr
+      .map(
+        ([k, t]) =>
+          '<option value="' +
+          esc(k) +
+          '" ' +
+          (k === v ? "selected" : "") +
+          ">" +
+          esc(t) +
+          "</option>",
+      )
+      .join("") +
+    "</select>"
+  );
+}
+function form(title, fields, submit, fn, extra = "") {
+  modal(
+    title,
+    "<form>" +
+      fields +
+      '<button type="submit">' +
+      submit +
+      "</button></form>" +
+      extra,
+  );
+  $("dialog form").onsubmit = async (e) => {
+    e.preventDefault();
+    let b = e.submitter;
+    b.disabled = true;
+    try {
+      await fn(Object.fromEntries(new FormData(e.target)));
+    } catch (err) {
+      $("dialog [role=alert]").textContent = err.message;
+    } finally {
+      b.disabled = false;
+    }
+  };
+}
+const ranks = {
+  member: "Участник",
+  owner: "Владелец",
+  deputy: "Заместитель",
+  editor: "Редактор Республики",
+  cis_editor: "Редактор КНС",
+  moderator: "Модератор",
+};
+let versions = [];
+async function account(a, id) {
+  try {
+    if (!ready) {
+      modal(
+        "Облачные функции",
+        "<p>Редакция ещё не подключила Supabase. Вход, регистрация и отправка обращений временно недоступны.</p>",
+      );
+      return;
+    }
+    if (a === "logout") {
+      api("/auth/v1/logout", {}).catch(() => {});
+      remember(null);
+      state = { role: "guest", posts: [] };
+      dialog.close();
+      render();
+      return;
+    }
+    if (!session) {
+      let reg = a === "register";
+      form(
+        reg ? "Регистрация" : "Вход",
+        input(
+          "login",
+          "Логин • 3–24 латинские буквы, цифры или _",
+          "text",
+          "",
+          'pattern="[a-zA-Z0-9_]{3,24}" required',
+        ) +
+          input(
+            "password",
+            "Пароль • от 8 символов",
+            "password",
+            "",
+            'minlength="8" required',
+          ),
+        reg ? "Создать аккаунт" : "Войти",
+        async (v) => {
+          let t = await api(
+            "/auth/v1/" + (reg ? "signup" : "token?grant_type=password"),
+            {
+              email: v.login.toLowerCase() + "@login.tfc-holonet.invalid",
+              password: v.password,
+            },
+          );
+          if (!t.access_token)
+            throw Error(
+              "Требуется подтверждение почты. Сообщите администрации.",
+            );
+          remember(t);
+          await sync();
+          account("user");
+        },
+        btn(
+          reg ? "user" : "register",
+          reg ? "Уже есть аккаунт" : "Регистрация",
+        ),
+      );
+      return;
+    }
+    let manage = ["owner", "deputy"].includes(state.role),
+      edit = manage || state.role === (side ? "cis_editor" : "editor");
+    if (a === "user") {
+      modal(
+        "Личный кабинет",
+        "<p>" +
+          esc(state.login) +
+          " • " +
+          esc(ranks[state.role]) +
+          "</p>" +
+          (edit ? btn("desk", "Кабинет редакции") : "") +
+          (edit || state.role === "moderator" ? btn("inbox", "Входящие") : "") +
+          (manage ? btn("access", "Доступ") : "") +
+          btn("logout", "Выйти"),
+      );
+      return;
+    }
+    if (a === "access") {
+      let users = (await rpc("people")) || [];
+      if (!users.length) return modal("Доступ", "Нет других участников.");
+      form(
+        "Доступ",
+        options(
+          "login",
+          users.map((x) => [x.login, x.login]),
+        ) +
+          options(
+            "rank",
+            Object.entries(ranks).filter(([k]) => k !== "owner"),
+          ) +
+          input(
+            "ban",
+            "Причина блокировки • оставьте пустым для разблокировки",
+            "text",
+            "",
+            "",
+          ),
+        "Сохранить",
+        async (v) => {
+          await rpc("role", v);
+          dialog.close();
+          toast("Доступ обновлён");
+        },
+      );
+      let u = $("[name=login]");
+      u.onchange = () => {
+        let x = users.find((x) => x.login === u.value);
+        $("[name=rank]").value = x.rank;
+        $("[name=ban]").value = x.ban || "";
+      };
+      u.onchange();
+      return;
+    }
+    if (["contact", "suggest"].includes(a))
+      return form(
+        a === "contact" ? "Обращение в редакцию" : "Предложить пост",
+        input("msg", "Текст", "area", "", 'maxlength="3000" required'),
+        "Отправить",
+        async (v) => {
+          await rpc("mail", { ...v, kind: a });
+          dialog.close();
+          toast("Отправлено в редакцию");
+        },
+      );
+    if (a === "inbox")
+      return modal(
+        "Входящие",
+        ((await rpc(a)) || [])
+          .map(
+            (x) =>
+              "<p><b>" +
+              esc(x.login) +
+              (x.kind === "suggest" ? " • Предложение" : " • Обращение") +
+              "</b><br>" +
+              esc(x.msg) +
+              "</p>",
+          )
+          .join("") || "Пока пусто",
+      );
+    if (a === "desk")
+      return modal(
+        "Кабинет редакции",
+        btn("edit", "Новая статья") +
+          btn("inbox", "Входящие") +
+          "<p>ИИ и Discord не подключены</p>" +
+          state.posts
+            .filter((x) => x.side === side)
+            .map((x) =>
+              btn(
+                "edit:" + x.id,
+                { draft: "Черновик", live: "В эфире", scheduled: "В очереди" }[
+                  x.status
+                ] +
+                  " · " +
+                  esc(x.title),
+              ),
+            )
+            .join(""),
+      );
+    if (a === "history") {
+      versions = (await rpc(a, { id })) || [];
+      return modal(
+        "Восстановить в редакторе",
+        versions
+          .map((x, i) => btn("version:" + i, esc(x.stamp + " • " + x.title)))
+          .join("") || "Нет прошлых версий",
+      );
+    }
+    if (a === "edit" || a === "version") {
+      let p =
+          (a === "version"
+            ? versions[id]
+            : state.posts.find((x) => x.id === id)) || {},
+        rev = state.rev;
+      form(
+        "Редактор статьи",
+        options(
+          "cat",
+          cats.map((x, i) => [i, x]),
+          p.cat,
+        ) +
+          input(
+            "title",
+            "Заголовок",
+            "text",
+            p.title,
+            "required maxlength=125",
+          ) +
+          input("lead", "Лид", "area", p.lead, "required maxlength=280") +
+          input("body", "Текст", "area", p.body) +
+          input(
+            "img",
+            "Обложка HTTPS",
+            "url",
+            p.img?.startsWith("img/") ? "" : p.img,
+            'pattern="https://.+"',
+          ) +
+          input(
+            "link",
+            "Видео или документ HTTPS",
+            "url",
+            p.link,
+            'pattern="https://.+"',
+          ) +
+          input(
+            "stamp",
+            "Дата и время CRS",
+            "text",
+            p.stamp || "16.05.19 • 19:00",
+          ) +
+          options(
+            "status",
+            [
+              ["draft", "Черновик"],
+              ["live", "Опубликовать"],
+              ["scheduled", "По расписанию"],
+            ],
+            a === "version" ? "draft" : p.status,
+          ) +
+          input(
+            "due",
+            "Время отправки по часам устройства",
+            "datetime-local",
+            p.due
+              ? new Date(
+                  Date.parse(p.due) -
+                    new Date(p.due).getTimezoneOffset() * 60000,
+                )
+                  .toISOString()
+                  .slice(0, 16)
+              : "",
+            "",
+          ),
+        "Сохранить",
+        async (v) => {
+          if (v.status === "scheduled" && !v.due)
+            throw Error("Выберите время отправки");
+          await rpc("save", {
+            post: {
+              ...v,
+              img: v.img || (p.img?.startsWith("img/") ? p.img : ""),
+              cat: +v.cat,
+              side,
+              id: p.id || crypto.randomUUID(),
+              due:
+                v.status === "scheduled" ? new Date(v.due).toISOString() : null,
+            },
+            rev,
+          });
+          await sync();
+          account("desk");
+        },
+        p.id ? btn("history:" + p.id, "История версий") : "",
+      );
+    }
+  } catch (err) {
+    modal("Ошибка", "<p>" + esc(err.message) + "</p>" + btn("logout", "Выйти"));
+  }
+}
