@@ -5,7 +5,7 @@
 ## Запуск
 
 1. Создайте пустой публичный репозиторий TFC-HoloNet с README на GitHub. Загрузите содержимое проекта в отдельную ветку, включая .github/workflows/static.yml. После проверки объедините Pull Request с main.
-2. В Settings → Pages → Build and deployment выберите GitHub Actions. В Actions → TFC Pages → Run workflow выберите main. После зелёной отметки откройте ссылку из шага deployment. Обновите страницу через Ctrl+F5, добавьте build.json к базовому адресу и проверьте версию 2.
+2. В Settings → Pages → Build and deployment выберите GitHub Actions. В Actions → TFC Pages → Run workflow выберите main. После зелёной отметки откройте ссылку из шага deployment. Обновите страницу через Ctrl+F5, добавьте build.json к базовому адресу и проверьте версию 3.
 3. В отдельном проекте Supabase Free откройте SQL Editor → New query. Выполните по очереди schema.sql, seed.sql и schedule.sql через Run. Последний файл включает pg_cron. Импорт новостей действует только для пустого состояния с ревизией 0.
 4. В Authentication → Sign In / Providers → Email включите вход по паролю и отключите Confirm email только для этого проекта. Логины преобразуются во внутренние адреса. Восстановление пароля по почте недоступно.
 5. Скопируйте Project URL без последнего слеша и publishable key из Connect в dist/sync-config.js в поля url и key. Закрытые ключи никогда не публикуйте. Повторите публикацию.
@@ -22,3 +22,11 @@ update public.desk set owner_id='ВАШ-UUID'::uuid where id=1 and owner_id is n
 
 В integrations хранятся заготовки серверных вызовов для Discord и Cloudflare. Они не включены в dist и не вызываются автоматически. Перед включением потребуются проверка квот, защищённая очередь, проверка ролей, защита от повторной отправки и секреты на сервере. Автопубликации и пингов нет. Календарное правило пересчёта CRS пока не задано. Объявления, обсуждения, карта и кантина оставлены на следующие этапы.
 
+
+## Discord · версия 3
+
+1. В https://discord.com/developers/applications в разделе OAuth2 → Redirects зарегистрируйте https://brhzpbrkaruyykxecibu.supabase.co/auth/v1/callback.
+2. В Supabase → Authentication → Sign In / Providers включите Discord, вставьте Client ID и Client Secret. Храните секрет только в панели Supabase. Для привязки включите Allow manual linking.
+3. В URL Configuration → Redirect URLs разрешите точный адрес https://a-lagutin-dev.github.io/TFC-Holonet/ с завершающим слешем.
+4. Владельцам существующих аккаунтов нужно войти по паролю и нажать «Кабинет → Привязать Discord» до первого отдельного входа через Discord. Новый вход без привязки может создать отдельную учётную запись с правами участника.
+5. Вход не требует установки бота. Сайт не проверяет членство в Discord-сервере. Права назначаются в Supabase по UUID пользователя. Для нового участника создаётся уникальное имя с префиксом discord: без публикации его email.

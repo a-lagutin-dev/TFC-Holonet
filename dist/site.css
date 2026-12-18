@@ -1,49 +1,49 @@
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-latin-400-normal.woff2?v=2);
+  src: url(roboto-latin-400-normal.woff2?v=3);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-latin-700-normal.woff2?v=2);
+  src: url(roboto-latin-700-normal.woff2?v=3);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-cyrillic-400-normal.woff2?v=2);
+  src: url(roboto-cyrillic-400-normal.woff2?v=3);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-cyrillic-700-normal.woff2?v=2);
+  src: url(roboto-cyrillic-700-normal.woff2?v=3);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-latin-400-normal.woff2?v=2);
+  src: url(roboto-condensed-latin-400-normal.woff2?v=3);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-latin-700-normal.woff2?v=2);
+  src: url(roboto-condensed-latin-700-normal.woff2?v=3);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=2);
+  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=3);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=2);
+  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=3);
   unicode-range: U+0400-052F;
 }
 
@@ -855,3 +855,16 @@ p {
 .red aside h2 svg {
   display: none;
 }
+
+dialog button.discord:not(:first-child) {
+  background:#4c54ce;
+  color:white;
+  border:1px solid #9399ff;
+  justify-content:center;
+  width:100%;
+  margin:16px 0 0;
+  padding:13px;
+}
+dialog button.discord:hover{background:#4048b8}
+dialog button.discord:disabled{opacity:.7;cursor:progress}
+dialog .hint{font-size:14px;color:var(--fade);line-height:1.45}
