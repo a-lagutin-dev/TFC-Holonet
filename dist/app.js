@@ -58,9 +58,9 @@ function picture(p) {
   return (
     '<img alt="" src="' +
     esc(
-      p.img?.startsWith("https://") || /^img\/[0-5]\.webp\?v=2$/.test(p.img)
-        ? p.img
-        : "img/" + (p.side ? 5 : 0) + ".webp?v=2",
+      p.img?.startsWith("https://") || /^img\/[0-5]\.webp\?v=[23]$/.test(p.img)
+        ? p.img.replace(/^((?:img\/)[0-5]\.webp\?v=)2$/, "$1" + "3")
+        : "img/" + (p.side ? 5 : 0) + ".webp?v=3",
     ) +
     '">'
   );
@@ -180,11 +180,13 @@ function render() {
     old = side;
   side = +(f === "cis");
   if (state.settings) {
-    const migrate = key => /^s([0-9]|1[0-2])$/.test(key)
-      ? "00000000-0000-4000-8000-" + String(Number(key.slice(1))+1).padStart(12,"0")
-      : key;
-    id=migrate(id);
-    saved=[...new Set(saved.map(migrate))];
+    const migrate = (key) =>
+      /^s([0-9]|1[0-2])$/.test(key)
+        ? "00000000-0000-4000-8000-" +
+          String(Number(key.slice(1)) + 1).padStart(12, "0")
+        : key;
+    id = migrate(id);
+    saved = [...new Set(saved.map(migrate))];
   }
   slide = 0;
   cats = (state.settings?.sections || sections)[side];
@@ -194,7 +196,7 @@ function render() {
   document.body.className = side ? "red" : "";
   let name = side ? "Вестник Независимых Систем" : "Голос Корусанта";
   document.title = name + " • TFC";
-  let logo = '<img width="21" alt="" src="logo.svg?v=2">';
+  let logo = '<img width="21" alt="" src="logo.svg?v=3">';
   $("header").innerHTML =
     '<div class="bar"><a class="brand" href="' +
     url() +
@@ -213,7 +215,11 @@ function render() {
     '">' +
     ic("save") +
     "</a>" +
-    btn("user", ic("user") + (session ? "Кабинет" : "Войти"),session ? "Кабинет" : "Войти") +
+    btn(
+      "user",
+      ic("user") + (session ? "Кабинет" : "Войти"),
+      session ? "Кабинет" : "Войти",
+    ) +
     "</div></div><nav><div>" +
     ["Главная", ...cats]
       .map(
@@ -322,6 +328,7 @@ document.addEventListener("click", async (e) => {
   let [a, id] = (e.target.closest("[data-a]")?.dataset.a || "").split(":");
   if (!a) return;
   if (a === "close") dialog.close();
+  else if (a === "discord") await startDiscord(e.target.closest("button"));
   else if (["go", "prev", "next"].includes(a)) {
     let n = Math.min(items.length, 4);
     slide = a === "go" ? +id : (slide + n + (a === "next" ? 1 : -1)) % n;
@@ -356,4 +363,4 @@ onhashchange = () => {
   scrollTo(0, 0);
 };
 render();
-if (ready) sync().catch((err) => toast(err.message));
+if (ready) bootAuth();

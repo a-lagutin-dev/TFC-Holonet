@@ -145,10 +145,17 @@ async function account(a, id) {
           ),
         reg ? "Создать аккаунт" : "Войти",
         async (v) => {
-          if(reg) {
-            const response = await fetch(config.url+"/auth/v1/settings",{headers:{apikey:config.key}});
-            if(response.ok && (await response.json()).mailer_autoconfirm===false)
-              throw Error("Регистрация по логину пока закрыта. Администратору нужно отключить Confirm email в Supabase.");
+          if (reg) {
+            const response = await fetch(config.url + "/auth/v1/settings", {
+              headers: { apikey: config.key },
+            });
+            if (
+              response.ok &&
+              (await response.json()).mailer_autoconfirm === false
+            )
+              throw Error(
+                "Регистрация по логину пока закрыта. Администратору нужно отключить Confirm email в Supabase.",
+              );
           }
           let t = await api(
             "/auth/v1/" + (reg ? "signup" : "token?grant_type=password"),
@@ -168,7 +175,9 @@ async function account(a, id) {
         btn(
           reg ? "user" : "register",
           reg ? "Уже есть аккаунт" : "Регистрация",
-        ),
+        ) +
+          discordButton("Войти через Discord") +
+          '<p class="hint">Уже есть логин? Сначала войдите по паролю и привяжите Discord в кабинете, чтобы сохранить роли.</p>',
       );
       return;
     }
@@ -185,7 +194,10 @@ async function account(a, id) {
           (edit ? btn("desk", "Кабинет редакции") : "") +
           (edit || state.role === "moderator" ? btn("inbox", "Входящие") : "") +
           (manage ? btn("access", "Доступ") : "") +
-          btn("logout", "Выйти"),
+          btn("logout", "Выйти") +
+          (state.discord
+            ? '<p class="hint">Discord привязан</p>'
+            : discordButton("Привязать Discord")),
       );
       return;
     }

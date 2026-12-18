@@ -61,7 +61,7 @@ test("SQL", async (t) => {
   let db = new PGlite(),
     id = (i) => "00000000-0000-0000-0000-00000000000" + i;
   await db.exec(
-    "create role anon;create role authenticated; create schema auth;create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.uid',true),'')::uuid$$;insert into auth.users values ('" +
+    "create role anon;create role authenticated; create schema auth;create table auth.identities(user_id uuid,provider text);create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.uid',true),'')::uuid$$;insert into auth.users values ('" +
       id(1) +
       "','boss@login.tfc-holonet.invalid'),('" +
       id(2) +
@@ -153,5 +153,106 @@ test("SQL", async (t) => {
     await user(0);
     assert.equal((await call()).posts.length, 13);
   });
+  await t.test("Discord не выдаёт права по имени или почте", async () => {
+    await db.exec(
+      "reset role; insert into auth.users values ('" +
+        id(3) +
+        "','boss@example.org');",
+    );
+    await user(3);
+    await assert.rejects(call(), /Недопустимый/);
+    await db.exec(
+      "reset role;insert into auth.identities values ('" +
+        id(3) +
+        "','discord'),('" +
+        id(1) +
+        "','discord')",
+    );
+    await user(3);
+    const newbie = await call();
+    assert.equal(newbie.role, "member");
+    assert.equal(newbie.discord, true);
+    assert.match(newbie.login, /^discord:/);
+    await assert.rejects(call("people"), /Нет доступа/);
+  });
+  await t.test("Привязка сохраняет владельца", async () => {
+    await user(1);
+    const owner = await call();
+    assert.equal(owner.login, "boss");
+    assert.equal(owner.role, "owner");
+    assert.equal(owner.discord, true);
+  });
   await db.close();
+});
+test("Discord доступен в обеих формах", () => {
+  const d = page();
+  d.querySelector("[data-a=user]").click();
+  assert.match(
+    d.querySelector("button.discord").textContent,
+    /Войти через Discord/,
+  );
+  d.querySelector("[data-a=register]").click();
+  assert.ok(d.querySelector("button.discord"));
+});
+test("Discord выключен — сайт сохраняет форму пароля", async () => {
+  const d = page();
+  d.defaultView.fetch = async () => ({
+    ok: true,
+    json: async () => ({ external: { discord: false } }),
+  });
+  d.querySelector("[data-a=user]").click();
+  await d.defaultView.startDiscord(d.querySelector(".discord"));
+  assert.match(d.querySelector("[role=alert]").textContent, /пока не включён/);
+  assert.ok(d.querySelector("input[type=password]"));
+});
+function callback(uid = null) {
+  const w = page().defaultView;
+  w.history.replaceState(null, "", "/?code=one");
+  w.sessionStorage.setItem(
+    "tfc.discord.pkce",
+    JSON.stringify({
+      created: Date.now(),
+      hash: "#cis/",
+      uid,
+      verifier: "verifier",
+    }),
+  );
+  if (uid) w.remember({ user: { id: uid } });
+  w.fetch = async (url, o) => {
+    assert.match(url, /grant_type=pkce/);
+    assert.deepEqual(JSON.parse(o.body), {
+      auth_code: "one",
+      code_verifier: "verifier",
+    });
+    return {
+      ok: true,
+      json: async () => ({
+        access_token: "test",
+        refresh_token: "test",
+        provider_token: "discard",
+        expires_in: 3600,
+        user: { id: "new", identities: [{ provider: "discord" }] },
+      }),
+    };
+  };
+  return w;
+}
+test("PKCE возвращает в КНС и удаляет код и токен Discord", async () => {
+  const w = callback();
+  await w.finishDiscord();
+  assert.equal(w.location.hash, "#cis/");
+  assert.equal(w.location.search, "");
+  assert.equal(w.sessionStorage.length, 0);
+  assert.equal(JSON.parse(w.localStorage.session).provider_token, undefined);
+  assert.equal(JSON.parse(w.localStorage.session).user.id, "new");
+});
+test("Нельзя подменить аккаунт при привязке", async () => {
+  const w = callback("owner");
+  await assert.rejects(w.finishDiscord(), /Текущий аккаунт сохранён/);
+  assert.equal(JSON.parse(w.localStorage.session).user.id, "owner");
+});
+test("Вход без PKCE-запроса отклонён", async () => {
+  const w = callback();
+  w.sessionStorage.clear();
+  await assert.rejects(w.finishDiscord(), /устарел/);
 });
