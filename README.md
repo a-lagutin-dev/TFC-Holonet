@@ -5,7 +5,7 @@
 ## Запуск
 
 1. Создайте пустой публичный репозиторий TFC-HoloNet с README на GitHub. Загрузите содержимое проекта в отдельную ветку, включая .github/workflows/static.yml. После проверки объедините Pull Request с main.
-2. В Settings → Pages → Build and deployment выберите GitHub Actions. В Actions → TFC Pages → Run workflow выберите main. После зелёной отметки откройте ссылку из шага deployment. Обновите страницу через Ctrl+F5, добавьте build.json к базовому адресу и проверьте версию 1.
+2. В Settings → Pages → Build and deployment выберите GitHub Actions. В Actions → TFC Pages → Run workflow выберите main. После зелёной отметки откройте ссылку из шага deployment. Обновите страницу через Ctrl+F5, добавьте build.json к базовому адресу и проверьте версию 2.
 3. В отдельном проекте Supabase Free откройте SQL Editor → New query. Выполните по очереди schema.sql, seed.sql и schedule.sql через Run. Последний файл включает pg_cron. Импорт новостей действует только для пустого состояния с ревизией 0.
 4. В Authentication → Sign In / Providers → Email включите вход по паролю и отключите Confirm email только для этого проекта. Логины преобразуются во внутренние адреса. Восстановление пароля по почте недоступно.
 5. Скопируйте Project URL без последнего слеша и publishable key из Connect в dist/sync-config.js в поля url и key. Закрытые ключи никогда не публикуйте. Повторите публикацию.
