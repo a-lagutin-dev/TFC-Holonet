@@ -102,6 +102,7 @@ const ranks = {
   member: "Участник",
   owner: "Владелец",
   deputy: "Заместитель",
+  full_editor: "Полный редактор",
   editor: "Редактор Республики",
   cis_editor: "Редактор КНС",
   moderator: "Модератор",
@@ -182,15 +183,19 @@ async function account(a, id, draft) {
       return;
     }
     let manage = ["owner", "deputy"].includes(state.role),
-      edit = manage || state.role === (side ? "cis_editor" : "editor");
+      edit =
+        manage ||
+        state.role === "full_editor" ||
+        state.role === (side ? "cis_editor" : "editor");
     if (a === "user") {
       modal(
         "Личный кабинет",
-        "<p>" +
-          esc(state.login) +
-          " • " +
-          esc(ranks[state.role]) +
-          "</p>" +
+        '<div class="self-profile">' +
+          profileCard({ ...state, rank: state.role }) +
+          "</div>" +
+          (state.role === "full_editor"
+            ? '<p class="hint">Доступны обе редакции. Для смены издания переключитесь между Республикой и КНС.</p>'
+            : "") +
           (edit ? btn("desk", "Кабинет редакции") : "") +
           (edit || state.role === "moderator" ? btn("inbox", "Входящие") : "") +
           (manage ? btn("access", "Доступ") : "") +
@@ -201,42 +206,7 @@ async function account(a, id, draft) {
       );
       return;
     }
-    if (a === "access") {
-      let users = (await rpc("people")) || [];
-      if (!users.length) return modal("Доступ", "Нет других участников.");
-      form(
-        "Доступ",
-        options(
-          "login",
-          users.map((x) => [x.login, x.login]),
-        ) +
-          options(
-            "rank",
-            Object.entries(ranks).filter(([k]) => k !== "owner"),
-          ) +
-          input(
-            "ban",
-            "Причина блокировки • оставьте пустым для разблокировки",
-            "text",
-            "",
-            "",
-          ),
-        "Сохранить",
-        async (v) => {
-          await rpc("role", v);
-          dialog.close();
-          toast("Доступ обновлён");
-        },
-      );
-      let u = $("[name=login]");
-      u.onchange = () => {
-        let x = users.find((x) => x.login === u.value);
-        $("[name=rank]").value = x.rank;
-        $("[name=ban]").value = x.ban || "";
-      };
-      u.onchange();
-      return;
-    }
+    if (a === "access" && manage) return await accessPanel();
     if (["contact", "suggest"].includes(a))
       return form(
         a === "contact" ? "Обращение в редакцию" : "Предложить пост",
@@ -402,4 +372,126 @@ async function account(a, id, draft) {
   } catch (err) {
     modal("Ошибка", "<p>" + esc(err.message) + "</p>" + btn("logout", "Выйти"));
   }
+}
+
+function profileCard(user) {
+  const p = user.profile || {},
+    name = p.display || p.username || user.login;
+  const photo =
+    /^https:\/\/cdn\.discordapp\.com\/(embed\/)?avatars\/[a-zA-Z0-9_./?=&-]+$/.test(
+      p.avatar,
+    );
+  const info = [
+    p.username ? "@" + p.username : "",
+    user.login !== name ? user.login : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    '<span class="portrait" aria-hidden="true">' +
+    esc(Array.from(name || "?")[0].toUpperCase()) +
+    (photo
+      ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" src="' +
+        esc(p.avatar) +
+        '">'
+      : "") +
+    "</span>" +
+    '<span class="profile-copy"><bdi>' +
+    esc(name) +
+    "</bdi>" +
+    (info ? '<span dir="auto">' + esc(info) + "</span>" : "") +
+    '<span class="profile-rank">' +
+    esc(ranks[user.rank] || user.rank) +
+    (user.ban ? " · Блокировка" : "") +
+    "</span></span>"
+  );
+}
+document.addEventListener(
+  "error",
+  (event) => {
+    if (event.target.matches?.(".portrait img")) event.target.remove();
+  },
+  true,
+);
+async function accessPanel() {
+  const users = (await rpc("people")) || [];
+  let query = "";
+  function list() {
+    modal(
+      "Доступ",
+      '<input type="search" id="staff-search" aria-label="Поиск по нику или логину" placeholder="Ник Discord или логин сайта"><div id="staff-list"></div>',
+    );
+    const search = $("#staff-search"),
+      panel = $("#staff-list");
+    search.value = query;
+    search.oninput = () => {
+      query = search.value;
+      panel.replaceChildren();
+      for (const u of users) {
+        if (
+          ![u.login, u.profile?.display, u.profile?.username]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().replace(/^@/, "").toLowerCase())
+        )
+          continue;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "staff-row";
+        b.innerHTML = profileCard(u);
+        b.onclick = () => details(u);
+        panel.append(b);
+      }
+      if (!panel.childElementCount)
+        panel.textContent = users.length
+          ? "Совпадений нет"
+          : "Нет других участников.";
+    };
+    search.oninput();
+  }
+  function details(u) {
+    const locked =
+      u.login === state.login ||
+      (state.role === "deputy" && u.rank === "deputy");
+    const heading = '<div class="self-profile">' + profileCard(u) + "</div>";
+    const back =
+      '<button type="button" id="staff-back">← Все участники</button>';
+    if (locked)
+      modal(
+        "Доступ",
+        heading + "<p>Эту роль может изменить только владелец.</p>" + back,
+      );
+    else
+      form(
+        "Права участника",
+        heading +
+          "<label>Роль" +
+          options(
+            "rank",
+            Object.entries(ranks).filter(
+              ([k]) =>
+                k !== "owner" && (k !== "deputy" || state.role === "owner"),
+            ),
+            u.rank,
+          ) +
+          '</label><p class="hint">Полный редактор может публиковать новости и работать с ИИ в обоих изданиях. Управление доступом остаётся у владельца и заместителей.</p>' +
+          input(
+            "ban",
+            "Причина блокировки • оставьте пустым для разблокировки",
+            "text",
+            u.ban || "",
+            "maxlength=250",
+          ),
+        "Сохранить",
+        async (v) => {
+          await rpc("role", { ...v, login: u.login });
+          Object.assign(u, v);
+          list();
+          toast("Доступ обновлён");
+        },
+        back,
+      );
+    $("#staff-back").onclick = list;
+  }
+  list();
 }

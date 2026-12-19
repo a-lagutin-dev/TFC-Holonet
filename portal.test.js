@@ -61,7 +61,7 @@ test("SQL", async (t) => {
   let db = new PGlite(),
     id = (i) => "00000000-0000-0000-0000-00000000000" + i;
   await db.exec(
-    "create role anon;create role authenticated; create schema auth;create table auth.identities(user_id uuid,provider text);create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.uid',true),'')::uuid$$;insert into auth.users values ('" +
+    "create role anon;create role authenticated; create schema auth;create table auth.identities(user_id uuid,provider text,identity_data jsonb);create table auth.users(id uuid,email text);create function auth.uid() returns uuid language sql as $$select nullif(current_setting('app.uid',true),'')::uuid$$;insert into auth.users values ('" +
       id(1) +
       "','boss@login.tfc-holonet.invalid'),('" +
       id(2) +
@@ -140,6 +140,31 @@ test("SQL", async (t) => {
     await user(0);
     assert.equal((await call()).posts.length, 1);
   });
+  await t.test(
+    "Полный редактор работает с обеими сторонами без администрирования",
+    async () => {
+      await user(1);
+      await call("role", { login: "writer", rank: "full_editor" });
+      await user(2);
+      await call("save", { post, rev: 2 });
+      await call("save", {
+        side: 1,
+        post: { ...post, id: id(4), side: 1 },
+        rev: 3,
+      });
+      assert.equal((await call()).posts.length, 2);
+      await call("inbox", { side: 1 });
+      await assert.rejects(call("people"), /Нет доступа/);
+      await assert.rejects(
+        call("role", { login: "writer", rank: "deputy" }),
+        /Нет доступа/,
+      );
+      await assert.rejects(
+        db.exec("select public.holo_discord(auth.uid())"),
+        /permission/,
+      );
+    },
+  );
   await t.test("Бан", async () => {
     await user(1);
     await call("role", { login: "writer", rank: "member", ban: "spam" });
@@ -168,8 +193,13 @@ test("SQL", async (t) => {
         id(1) +
         "','discord')",
     );
+    await db.exec(
+      `update auth.identities set identity_data='{"full_name":"pilot","custom_claims":{"global_name":"Пилот"},"avatar_url":"https://cdn.discordapp.com/avatars/1/name.png","email":"private@example.org"}' where user_id='${id(3)}'`,
+    );
     await user(3);
     const newbie = await call();
+    assert.equal(newbie.profile.username, "pilot");
+    assert.equal(newbie.profile.display, "Пилот");
     assert.equal(newbie.role, "member");
     assert.equal(newbie.discord, true);
     assert.match(newbie.login, /^discord:/);
@@ -181,6 +211,16 @@ test("SQL", async (t) => {
     assert.equal(owner.login, "boss");
     assert.equal(owner.role, "owner");
     assert.equal(owner.discord, true);
+    const people = await call("people");
+    assert.ok(
+      people.some(
+        (x) =>
+          x.profile?.avatar === "https://cdn.discordapp.com/avatars/1/name.png",
+      ),
+    );
+    assert.ok(!JSON.stringify(people).includes("private@example.org"));
+    await user(0);
+    assert.equal((await call()).profile, null);
   });
   await db.close();
 });
@@ -292,7 +332,9 @@ test("ИИ проверяет фракцию, одноразовый билет 
     await assert.rejects(db.exec("select ai_limit(2)"), /владельца/);
     await db.exec("reset role");
     await assert.rejects(db.exec(start.replace(",0,", ",1,")), /Нет доступа/);
-    const { ticket } = (await db.query(start)).rows[0].job;
+    await db.exec("update staff set rank='full_editor'");
+    const { ticket } = (await db.query(start.replace(",0,", ",1,"))).rows[0]
+      .job;
     const claim = async () =>
       (await db.query("select ai_claim($1) as ok", [ticket])).rows[0].ok;
     assert.equal(await claim(), true);
@@ -303,5 +345,47 @@ test("ИИ проверяет фракцию, одноразовый билет 
     await assert.rejects(db.exec(start), /лимит/);
   } finally {
     await db.close();
+  }
+});
+test("Поиск по Discord и назначение полного редактора", async () => {
+  const d = page(),
+    w = d.defaultView;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  w.eval(
+    'session={};state={role:"owner",login:"boss"};rpc=async(a,v)=>a==="people"?[{login:"writer",rank:"member",profile:{display:"Пилот",username:"pilot",avatar:"https://cdn.discordapp.com/avatars/1/name.png"}},{login:"guest",rank:"member"}]:window.changed=v',
+  );
+  await w.account("access");
+  const q = d.querySelector("#staff-search");
+  q.value = "@pilot";
+  q.oninput();
+  assert.equal(d.querySelectorAll(".staff-row").length, 1);
+  assert.ok(d.querySelector(".portrait img"));
+  d.querySelector(".staff-row").click();
+  const f = d.querySelector("dialog form");
+  f.elements.rank.value = "full_editor";
+  await f.onsubmit({
+    preventDefault() {},
+    target: f,
+    submitter: f.querySelector("button"),
+  });
+  assert.equal(w.changed.login, "writer");
+  assert.equal(w.changed.rank, "full_editor");
+  w.close();
+});
+test("Обе редакции доступны полному редактору без панели доступа", async () => {
+  for (const route of ["#rep/", "#cis/"]) {
+    const d = page(route),
+      w = d.defaultView;
+    w.eval(
+      'session={};state={role:"full_editor",login:"writer",posts:[],discord:true,profile:{display:"<pilot>",avatar:"https://example.com/1.png"}}',
+    );
+    await w.account("user");
+    assert.ok(d.querySelector("[data-a=desk]"));
+    assert.ok(!d.querySelector("[data-a=access]"));
+    assert.ok(!d.querySelector(".portrait img"));
+    assert.equal(d.querySelector("bdi").textContent, "<pilot>");
+    await w.account("desk");
+    assert.ok(d.querySelector("[data-a=newsroom]"));
+    w.close();
   }
 });

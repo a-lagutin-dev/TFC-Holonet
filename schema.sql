@@ -8,6 +8,15 @@ alter table public.staff enable row level security;
 alter table public.mail enable row level security;
 alter table public.history enable row level security;
 revoke all on public.desk,public.staff,public.mail,public.history from anon,authenticated;
+create or replace function public.holo_discord(account_id uuid) returns jsonb
+language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object(
+ 'display',left(nullif(trim(identity_data#>>'{custom_claims,global_name}'),''),64),
+ 'username',left(coalesce(nullif(identity_data->>'full_name',''),regexp_replace(identity_data->>'name','#0$','')),64),
+ 'avatar',case when identity_data->>'avatar_url' ~ '^https://cdn[.]discordapp[.]com/(embed/)?avatars/[a-zA-Z0-9_./?=&-]+$' then identity_data->>'avatar_url' end)
+ from auth.identities where provider='discord' and user_id=account_id limit 1
+$$;
+revoke all on function public.holo_discord(uuid) from public,anon,authenticated;
 create or replace function public.holo(action text, data jsonb default '{}') returns jsonb language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); d public.desk; r text:='guest'; s int:=(data->>'side')::int; p jsonb:=data->'post'; oldpost jsonb; target uuid; name text; manager boolean; editor boolean; blocked text;
 begin
@@ -26,9 +35,9 @@ select rank,ban into r,blocked from public.staff where uid=u;
 if d.owner_id=u then r:='owner'; elsif blocked is not null then raise exception 'Блокировка: %',blocked; end if;
 end if;
 manager:=r in ('owner','deputy');
-editor:=manager or (r='editor' and s=0) or (r='cis_editor' and s=1);
+editor:=manager or r='full_editor' or (r='editor' and s=0) or (r='cis_editor' and s=1);
 if action='read' then
-return jsonb_build_object('role',r,'login',name,'discord',exists(select 1 from auth.identities where user_id=u and provider='discord'),'rev',d.rev,'settings',d.settings,'posts',coalesce((select jsonb_agg(x) from jsonb_array_elements(d.posts) x where x->>'status'='live' or manager or r='editor' and x->>'side'='0' or r='cis_editor' and x->>'side'='1'),'[]'));
+return jsonb_build_object('role',r,'login',name,'profile',public.holo_discord(u),'discord',exists(select 1 from auth.identities where user_id=u and provider='discord'),'rev',d.rev,'settings',d.settings,'posts',coalesce((select jsonb_agg(x) from jsonb_array_elements(d.posts) x where x->>'status'='live' or manager or r='full_editor' or r='editor' and x->>'side'='0' or r='cis_editor' and x->>'side'='1'),'[]'));
 end if;
 if u is null or s is null or s not in(0,1) then raise exception 'Нет доступа'; end if;
 if action='mail' then
@@ -36,10 +45,10 @@ if (select count(*) from public.mail where uid=u and sent>now()-interval '10 min
 if coalesce(length(trim(data->>'msg')),0) not between 1 and 3000 or coalesce(data->>'kind','') not in ('contact','suggest') then raise exception 'Проверьте текст'; end if;
 insert into public.mail(uid,side,kind,msg) values(u,s,data->>'kind',data->>'msg');
 elsif action='people' and manager then
-return (select jsonb_agg(jsonb_build_object('login',login,'rank',rank,'ban',ban)) from public.staff where uid is distinct from d.owner_id);
+return (select jsonb_agg(jsonb_build_object('login',login,'rank',rank,'ban',ban,'profile',public.holo_discord(uid)) order by login) from public.staff where uid is distinct from d.owner_id);
 elsif action='role' and manager then
 select uid into target from public.staff where login=data->>'login';
-if target is null or target=u or target=d.owner_id or coalesce(data->>'rank','') not in ('member','editor','cis_editor','moderator','deputy') or (r='deputy' and (data->>'rank'='deputy' or exists(select from public.staff where uid=target and rank='deputy'))) then raise exception 'Нет доступа'; end if;
+if target is null or target=u or target=d.owner_id or coalesce(data->>'rank','') not in ('member','full_editor','editor','cis_editor','moderator','deputy') or (r='deputy' and (data->>'rank'='deputy' or exists(select from public.staff where uid=target and rank='deputy'))) then raise exception 'Нет доступа'; end if;
 update public.staff set rank=data->>'rank',ban=nullif(trim(left(data->>'ban',250)),'') where uid=target;
 elsif action='inbox' and (editor or r='moderator') then
 return (select jsonb_agg(jsonb_build_object('kind',kind,'msg',msg,'login',login) order by sent desc) from public.mail join public.staff using(uid) where side=s);
