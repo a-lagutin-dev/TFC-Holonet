@@ -107,7 +107,7 @@ const ranks = {
   moderator: "Модератор",
 };
 let versions = [];
-async function account(a, id) {
+async function account(a, id, draft) {
   try {
     if (!ready) {
       modal(
@@ -263,12 +263,30 @@ async function account(a, id) {
           )
           .join("") || "Пока пусто",
       );
+    if (edit && a === "newsroom") return newsroom();
+    if (a === "aiLimit" && state.role === "owner")
+      return form(
+        "Дневной лимит ИИ",
+        input(
+          "amount",
+          "Успешных генераций в сутки от 0 до 40. Ноль отключает ИИ.",
+          "number",
+          "",
+          "required min=0 max=40",
+        ),
+        "Сохранить",
+        async (v) => {
+          await api("/rest/v1/rpc/ai_limit", { amount: +v.amount });
+          newsroom();
+          toast("Лимит сохранён");
+        },
+      );
     if (a === "desk")
       return modal(
         "Кабинет редакции",
         btn("edit", "Новая статья") +
           btn("inbox", "Входящие") +
-          "<p>ИИ и Discord не подключены</p>" +
+          (edit ? btn("newsroom", "ИИ-редактор") : "") +
           state.posts
             .filter((x) => x.side === side)
             .map((x) =>
@@ -294,9 +312,11 @@ async function account(a, id) {
     }
     if (a === "edit" || a === "version") {
       let p =
+          draft ||
           (a === "version"
             ? versions[id]
-            : state.posts.find((x) => x.id === id)) || {},
+            : state.posts.find((x) => x.id === id)) ||
+          {},
         rev = state.rev;
       form(
         "Редактор статьи",
