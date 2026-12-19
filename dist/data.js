@@ -105,7 +105,7 @@ const seed = [
   id: "s" + i,
   side: +(i >= 7),
   cat,
-  img: "img/" + img + ".webp?v=6",
+  img: "img/" + img + ".webp?v=7",
   title,
   lead,
   body,
