@@ -389,3 +389,106 @@ test("Обе редакции доступны полному редактору
     w.close();
   }
 });
+test("Обложки • роли, две стороны, личный и общий бюджеты", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role service_role; create role authenticated; create role anon;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text)",
+    );
+    await db.exec(read("ai.sql"));
+    await db.exec(read("covers.sql"));
+    const uid = (i) => "00000000-0000-4000-8000-" + String(i).padStart(12, "0");
+    await db.exec("update ai_config set active=true");
+    for (const [i, r] of [
+      "editor",
+      "full_editor",
+      "deputy",
+      "member",
+      "cis_editor",
+      "moderator",
+    ].entries())
+      await db.query("insert into staff values($1,$2,null)", [uid(i), r]);
+    const job = async (
+      i,
+      side,
+      article,
+      op = "generate",
+      ticket = null,
+      data = null,
+    ) =>
+      (
+        await db.query("select cover_task($1,$2,$3,$4,$5,$6) as j", [
+          uid(i),
+          side,
+          uid(article),
+          op,
+          ticket,
+          data,
+        ])
+      ).rows[0].j;
+    const make = async (i, s, a) => {
+      let { ticket } = await job(i, s, a);
+      assert.equal(
+        (await db.query("select cover_claim($1) ok", [ticket])).rows[0].ok,
+        true,
+      );
+      assert.equal(
+        (await db.query("select cover_claim($1) ok", [ticket])).rows[0].ok,
+        false,
+      );
+      return job(i, s, a, "finish", ticket, "a".repeat(145));
+    };
+    await assert.rejects(job(3, 0, 9), /Нет доступа/);
+    await assert.rejects(job(5, 0, 9), /Нет доступа/);
+    await assert.rejects(job(4, 0, 9), /Нет доступа/);
+    await assert.rejects(job(0, 1, 9), /Нет доступа/);
+    let tmp = await job(0, 0, 11);
+    await assert.rejects(job(0, 0, 12), /Дождитесь/);
+    await job(0, 0, 11, "fail", tmp.ticket);
+    assert.equal((await make(0, 0, 11)).mine, 1);
+    assert.equal((await make(0, 0, 11)).mine, 0);
+    await assert.rejects(job(0, 0, 12), /Личный лимит/);
+    await assert.rejects(job(1, 0, 11), /два варианта/);
+    assert.equal((await job(1, 0, 11, "status")).variants.length, 0);
+    await make(1, 0, 12);
+    await make(1, 1, 13);
+    await assert.rejects(job(1, 1, 14), /Личный лимит/);
+    for (let n = 0; n < 4; n++)
+      assert.equal((await make(2, n % 2, 20 + n)).mine, 3 - n);
+    await assert.rejects(job(2, 0, 25), /Личный лимит/);
+    await db.exec("update ai_config set cover_daily=8");
+    await assert.rejects(job(4, 1, 27), /Лимит сайта/);
+    await db.exec("update cover_jobs set created=now()-interval '1 day'");
+    assert.equal((await job(2, 0, 29, "status")).mine, 4);
+    await assert.rejects(job(0, 0, 11), /два варианта/);
+    await db.exec("set role authenticated");
+    await assert.rejects(job(1, 0, 22), /permission/);
+    await assert.rejects(db.exec("select * from cover_jobs"), /permission/);
+  } finally {
+    await db.close();
+  }
+});
+test("Выбор обложки не публикует статью и сохраняет ID", async () => {
+  const d = page(),
+    w = d.defaultView;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  w.eval(
+    'session={};state={role:"editor",login:"writer",posts:[],rev:0};rpc=async()=>({});api=async(path,v)=>{window.req=v;return v.action==="accept"?{url:"https://example.org/news.jpg"}:{active:true,mine:1,site:8,cap:2,article:1,daily:10,variants:[{id:"sample",image:"/9j/test"}]}}',
+  );
+  await w.account("edit");
+  const c = d.querySelector("#covers");
+  c.open = true;
+  c.ontoggle();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const article = w.req.article;
+  assert.match(d.querySelector("#art-quota").textContent, /1 из 2/);
+  d.querySelector("#variants button").click();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(w.req.article, article);
+  assert.equal(
+    d.querySelector("dialog form").elements.img.value,
+    "https://example.org/news.jpg",
+  );
+  assert.equal(d.querySelector("dialog form").elements.status.value, "draft");
+  w.close();
+});

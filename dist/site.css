@@ -1,49 +1,49 @@
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-latin-400-normal.woff2?v=5);
+  src: url(roboto-latin-400-normal.woff2?v=6);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-latin-700-normal.woff2?v=5);
+  src: url(roboto-latin-700-normal.woff2?v=6);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-cyrillic-400-normal.woff2?v=5);
+  src: url(roboto-cyrillic-400-normal.woff2?v=6);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-cyrillic-700-normal.woff2?v=5);
+  src: url(roboto-cyrillic-700-normal.woff2?v=6);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-latin-400-normal.woff2?v=5);
+  src: url(roboto-condensed-latin-400-normal.woff2?v=6);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-latin-700-normal.woff2?v=5);
+  src: url(roboto-condensed-latin-700-normal.woff2?v=6);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=5);
+  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=6);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=5);
+  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=6);
   unicode-range: U+0400-052F;
 }
 
@@ -939,4 +939,41 @@ dialog .staff-row {
 dialog select option {
   background: var(--panel);
   color: white;
+}
+#covers {
+  border: 1px solid var(--b);
+  border-radius: 10px;
+  padding: 14px;
+  margin: 6px 0 16px;
+}
+#covers summary {
+  font-weight: bold;
+  cursor: pointer;
+  color: var(--c);
+}
+#covers p {
+  font-size: 14px;
+  line-height: 1.45;
+}
+#covers button {
+  border: 1px solid var(--c);
+  color: var(--c);
+  padding: 9px 14px;
+  border-radius: 8px;
+  margin: 5px 0;
+}
+#covers button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#variants img {
+  display: block;
+  aspect-ratio: 16/9;
+  width: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  margin-top: 12px;
+}
+#art-status:empty {
+  display: none;
 }
