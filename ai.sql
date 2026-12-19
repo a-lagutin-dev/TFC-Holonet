@@ -21,7 +21,7 @@ declare cfg public.ai_config; item jsonb; token uuid;
 begin
  if faction is null or faction not in(0,1) or not (
  exists(select from public.desk where owner_id=actor) or
- exists(select from public.staff where uid=actor and ban is null and rank in ('deputy',case when faction=1 then 'cis_editor' else 'editor' end))
+ exists(select from public.staff where uid=actor and ban is null and rank in ('deputy','full_editor',case when faction=1 then 'cis_editor' else 'editor' end))
  ) then raise exception 'Нет доступа'; end if;
  select * into strict cfg from public.ai_config where id=1 for update;
  if not cfg.active or cfg.daily=0 then raise exception 'ИИ пока выключен'; end if;
