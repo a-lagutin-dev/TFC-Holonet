@@ -2,6 +2,16 @@ const $ = (s) => document.querySelector(s),
   dialog = $("dialog"),
   main = $("main");
 const paths = {
+  star: "M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z",
+  hall: "M2 9l10-6 10 6zM5 12v6m5-6v6m4-6v6m5-6v6M2 21h20",
+  shield: "M12 2l8 3v6q0 7-8 11-8-4-8-11V5zM9 11l2 2 4-4",
+  blade: "M3 21l5-5m-2-2 4 4M8 13L19 2l3 3-11 11M4 3l6 6m5 6 6 6m-2-7-5 5",
+  people:
+    "M2 20v-1a6 5 0 0 1 12 0v1M12 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 0 5 5",
+  plus: "M12 4v16M4 12h16",
+  mail: "M2 5h20v14H2zM2 6l10 7L22 6",
+  link: "M10 14l4-4m-5 0 5-5a4 4 0 0 1 6 6l-3 3M7 10l-3 3a4 4 0 0 0 6 6l5-5",
+  share: "M4 12l16-9-6 18-3-7zM11 14l9-11",
   search: "M20 20l-5-5 M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0",
   user: "M5 21v-2a7 5 0 0 1 14 0v2 M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
   save: "M5 3h14v18l-7-5-7 5z",
@@ -58,9 +68,10 @@ function picture(p) {
   return (
     '<img alt="" src="' +
     esc(
-      p.img?.startsWith("https://") || /^img\/[0-5]\.webp\?v=[23456]$/.test(p.img)
-        ? p.img.replace(/^((?:img\/)[0-5]\.webp\?v=)[2345]$/, "$1" + "6")
-        : "img/" + (p.side ? 5 : 0) + ".webp?v=6",
+      p.img?.startsWith("https://") ||
+        /^img\/[0-5]\.webp\?v=[234567]$/.test(p.img)
+        ? p.img.replace(/^((?:img\/)[0-5]\.webp\?v=)[23456]$/, "$1" + "7")
+        : "img/" + (p.side ? 5 : 0) + ".webp?v=7",
     ) +
     '">'
   );
@@ -118,7 +129,7 @@ function hero() {
     url("post/" + p.id) +
     '">' +
     picture(p) +
-    '<b class="urgent"><i></i> Срочно</b><div>' +
+    '<b class="urgent">Главное</b><div>' +
     meta(p) +
     "<h1>" +
     esc(p.title) +
@@ -140,39 +151,57 @@ function hero() {
     "</div>"
   );
 }
-function feature() {
+function headlines(current) {
+  const list = items.filter((x) => x !== current).slice(0, 5);
+  if (!list.length) return "";
   return (
-    '<section><div id="hero">' +
-    hero() +
-    "</div><aside><h2>" +
+    "<aside><h2>" +
     ic("bolt") +
     "Главные заголовки</h2>" +
-    items
-      .slice(1, 6)
+    list
       .map(
-        (p, i) =>
+        (p) =>
           '<a href="' +
           url("post/" + p.id) +
-          '"><em>0' +
-          (i + 1) +
-          "</em><div><time>" +
+          '">' +
+          picture(p) +
+          "<div><time>" +
           esc(p.stamp.slice(-5)) +
-          "</time> <small>" +
-          esc(cats[p.cat]) +
-          "</small><h3>" +
+          " CRS</time><h3>" +
           esc(p.title) +
           "</h3></div></a>",
       )
       .join("") +
-    '</aside></section><div class="ticker"><b>' +
-    ic("radio") +
-    " Экстренные новости</b><div><span>" +
-    [...items, ...items]
-      .map(
-        (p) => '<a href="' + url("post/" + p.id) + '">' + esc(p.title) + "</a>",
-      )
+    "</aside>"
+  );
+}
+function menu(page, id, p) {
+  const icons = ["all", "star", "hall", "shield", "blade", "radio", "people"];
+  return (
+    '<nav aria-label="Рубрики"><h2>Рубрики</h2><div>' +
+    ["Главная", ...cats, "Сохранённые"]
+      .map((c, i) => {
+        const path =
+          i === 0 ? "" : i > cats.length ? "saved" : "cat/" + (i - 1);
+        const selected =
+          path ===
+          (p ? "cat/" + p.cat : page === "cat" ? page + "/" + id : page);
+        return (
+          "<a " +
+          (selected ? 'class="selected" aria-current="page"' : "") +
+          ' href="' +
+          url(path) +
+          '">' +
+          ic(i > cats.length ? "save" : icons[i] || "radio") +
+          esc(c) +
+          "</a>"
+        );
+      })
       .join("") +
-    "</span></div></div>"
+    '</div><div class="actions">' +
+    btn("suggest", ic("plus") + "Предложить пост", "Предложить пост") +
+    btn("contact", ic("mail") + "В редакцию", "Обращение в редакцию") +
+    "</div></nav>"
   );
 }
 function render() {
@@ -196,47 +225,41 @@ function render() {
   document.body.className = side ? "red" : "";
   let name = side ? "Вестник Независимых Систем" : "Голос Корусанта";
   document.title = name + " • TFC";
-  let logo = '<img width="21" alt="" src="logo.svg?v=6">';
+  let logo = '<img width="21" alt="" src="logo.svg?v=7">';
   $("header").innerHTML =
-    '<div class="bar"><a class="brand" href="' +
-    url() +
-    '">' +
-    (side ? ic("cis") : logo) +
-    "<div>" +
-    name +
-    '<sub>The Force Conflict</sub></div></a><div class="switch"><a href="#rep/">' +
+    '<div class="bar"><div class="switch"><a href="#rep/">' +
     logo +
     ' Республика</a><a href="#cis/">' +
     ic("cis") +
-    ' КНС</a></div><div class="tools">' +
+    " КНС</a></div>" +
+    '<a class="brand" href="' +
+    url() +
+    '"><span>' +
+    (side ? ic("cis") : logo) +
+    "TFC HOLONET</span><sub>" +
+    name +
+    "</sub></a>" +
+    '<div class="tools">' +
     btn("search", ic("search"), "Поиск") +
-    '<a aria-label="Сохранённые" href="' +
-    url("saved") +
-    '">' +
-    ic("save") +
-    "</a>" +
     btn(
       "user",
       ic("user") + (session ? "Кабинет" : "Войти"),
       session ? "Кабинет" : "Войти",
     ) +
-    "</div></div><nav><div>" +
-    ["Главная", ...cats]
-      .map(
-        (c, i) =>
-          "<a " +
-          ((!i && !page) || (page === "cat" && +id === i - 1)
-            ? 'class="selected"'
-            : "") +
-          ' href="' +
-          url(i ? "cat/" + (i - 1) : "") +
-          '">' +
-          (!i ? ic("all") : "") +
-          c +
-          "</a>",
-      )
-      .join("") +
-    "<span><i></i> В эфире</span></div></nav>";
+    "</div></div>" +
+    (items.length
+      ? '<div class="ticker"><b>' +
+        ic("radio") +
+        " В эфире</b><div><span>" +
+        items
+          .slice(0, 6)
+          .map(
+            (x) =>
+              '<a href="' + url("post/" + x.id) + '">' + esc(x.title) + "</a>",
+          )
+          .join("") +
+        "</span></div></div>"
+      : "");
   $("footer").innerHTML =
     '<a href="' +
     url() +
@@ -246,20 +269,38 @@ function render() {
     btn("suggest", "Предложить пост") +
     btn("contact", "Обращение в редакцию");
   let p = items.find((x) => x.id === id);
+  main.innerHTML =
+    menu(page, id, p) +
+    "<section></section>" +
+    headlines(page === "post" ? p : items[0]);
+  const center = $("main section");
+  const active = $("nav .selected");
+  if (active)
+    $("nav").scrollLeft =
+      active.offsetLeft - ($("nav").clientWidth - active.offsetWidth) / 2;
   if (page === "post" && p) {
     document.title = p.title + " | " + name;
-    main.innerHTML =
-      '<div class="story"><a href="' +
-      url() +
-      '">‹ На главную</a><div>' +
-      meta(p) +
-      "</div><h1>" +
-      esc(p.title) +
-      "</h1><p><b>" +
-      esc(p.lead) +
-      "</b></p>" +
+    center.innerHTML =
+      '<div class="story"><div class="utilities"><a href="' +
+      url("cat/" + p.cat) +
+      '">' +
+      ic("prev") +
+      esc(cats[p.cat]) +
+      "</a>" +
+      mark(p) +
+      btn("copy", ic("link"), "Скопировать ссылку") +
+      btn("share", ic("share") + "<span>Поделиться</span>", "Поделиться") +
+      "</div>" +
+      '<div class="poster">' +
       picture(p) +
-      "<p>" +
+      "<div>" +
+      meta(p) +
+      "<h1>" +
+      esc(p.title) +
+      "</h1><p>" +
+      esc(p.lead) +
+      "</p></div></div>" +
+      '<div class="text"><p>' +
       esc(p.body) +
       "</p>" +
       (/^https:\/\//.test(p.link)
@@ -267,21 +308,21 @@ function render() {
           esc(p.link) +
           '">Видео или документ ↗</a>'
         : "") +
-      "<div>" +
-      mark(p) +
-      btn("copy", "Скопировать ссылку") +
-      btn("share", "Поделиться") +
-      "</div></div>";
+      '<a class="back" href="' +
+      url() +
+      '">' +
+      ic("prev") +
+      "На главную</a></div></div>";
   } else {
     let home = !page;
-    main.innerHTML =
-      (home ? feature() : '<a href="' + url() + '">‹ На главную</a>') +
+    center.innerHTML =
+      (home && items.length ? '<div id="hero">' + hero() + "</div>" : "") +
       '<div class="line"><h2>' +
       (home
         ? "Лента новостей"
         : page === "saved"
           ? "Сохранённые"
-          : cats[id] || "Публикации") +
+          : esc(cats[id]) || "Публикации") +
       '</h2><select aria-label="Порядок"><option>Сначала новые</option><option>Сначала старые</option></select></div><div class="grid"></div>';
     let list = home
       ? items.slice(1)
