@@ -256,3 +256,52 @@ test("Вход без PKCE-запроса отклонён", async () => {
   w.sessionStorage.clear();
   await assert.rejects(w.finishDiscord(), /устарел/);
 });
+test("ИИ готовит черновик без автоматической публикации", async () => {
+  const d = page(),
+    w = d.defaultView;
+  w.eval(
+    'session={};state={role:"owner",rev:1,posts:[]};rpc=async()=>({});api=async()=>({title:"Патруль",lead:"Лид",body:"Текст"});newsroom()',
+  );
+  const f = d.querySelector("dialog form");
+  assert.equal(f.elements.mode.options.length, 4);
+  f.elements.facts.value = "Патруль вернулся";
+  await f.onsubmit({
+    preventDefault() {},
+    target: f,
+    submitter: f.querySelector("button"),
+  });
+  const result = d.querySelector("dialog form").elements;
+  assert.equal(result.title.value, "Патруль");
+  assert.equal(result.status.value, "draft");
+  w.close();
+});
+test("ИИ проверяет фракцию, одноразовый билет и лимиты", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(
+      "create role service_role;create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text);insert into staff values('00000000-0000-0000-0000-000000000001','editor',null)",
+    );
+    await db.exec(read("ai.sql"));
+    const start =
+      "select ai_start('00000000-0000-0000-0000-000000000001',0,null) as job";
+    await assert.rejects(db.exec(start), /выключен/);
+    await db.exec(
+      "update ai_config set active=true,daily=1;set role authenticated",
+    );
+    await assert.rejects(db.exec(start), /permission/);
+    await assert.rejects(db.exec("select ai_limit(2)"), /владельца/);
+    await db.exec("reset role");
+    await assert.rejects(db.exec(start.replace(",0,", ",1,")), /Нет доступа/);
+    const { ticket } = (await db.query(start)).rows[0].job;
+    const claim = async () =>
+      (await db.query("select ai_claim($1) as ok", [ticket])).rows[0].ok;
+    assert.equal(await claim(), true);
+    assert.equal(await claim(), false);
+    await db.query("select ai_finish($1,true)", [ticket]);
+    await assert.rejects(db.exec(start), /20 секунд/);
+    await db.exec("update ai_usage set created=now()-interval '30 seconds'");
+    await assert.rejects(db.exec(start), /лимит/);
+  } finally {
+    await db.close();
+  }
+});
