@@ -239,7 +239,7 @@ async function account(a, id, draft) {
         "Дневной лимит ИИ",
         input(
           "amount",
-          "Успешных генераций в сутки от 0 до 40. Ноль отключает ИИ.",
+          "Успешных генераций в сутки от 0 до 40. Ноль отключает генерацию текста.",
           "number",
           "",
           "required min=0 max=40",
@@ -251,12 +251,31 @@ async function account(a, id, draft) {
           toast("Лимит сохранён");
         },
       );
+    if (a === "coverLimit" && state.role === "owner")
+      return form(
+        "Обложки на сутки",
+        input(
+          "amount",
+          "Общий лимит от 0 до 10. Ноль отключает создание обложек.",
+          "number",
+          "",
+          "required min=0 max=10",
+        ),
+        "Сохранить",
+        async (v) => {
+          await rpc("read");
+          await api("/rest/v1/rpc/cover_limit", { amount: +v.amount });
+          account("desk");
+          toast("Лимит обложек сохранён");
+        },
+      );
     if (a === "desk")
       return modal(
         "Кабинет редакции",
         btn("edit", "Новая статья") +
           btn("inbox", "Входящие") +
           (edit ? btn("newsroom", "ИИ-редактор") : "") +
+          (state.role === "owner" ? btn("coverLimit", "Лимит обложек") : "") +
           state.posts
             .filter((x) => x.side === side)
             .map((x) =>
@@ -288,6 +307,7 @@ async function account(a, id, draft) {
             : state.posts.find((x) => x.id === id)) ||
           {},
         rev = state.rev;
+      const articleId = p.id || crypto.randomUUID();
       form(
         "Редактор статьи",
         options(
@@ -304,6 +324,7 @@ async function account(a, id, draft) {
           ) +
           input("lead", "Лид", "area", p.lead, "required maxlength=280") +
           input("body", "Текст", "area", p.body) +
+          (edit ? coverControls() : "") +
           input(
             "img",
             "Обложка HTTPS",
@@ -357,7 +378,7 @@ async function account(a, id, draft) {
               img: v.img || (p.img?.startsWith("img/") ? p.img : ""),
               cat: +v.cat,
               side,
-              id: p.id || crypto.randomUUID(),
+              id: articleId,
               due:
                 v.status === "scheduled" ? new Date(v.due).toISOString() : null,
             },
@@ -368,6 +389,7 @@ async function account(a, id, draft) {
         },
         p.id ? btn("history:" + p.id, "История версий") : "",
       );
+      if (edit) bindCovers(articleId, side);
     }
   } catch (err) {
     modal("Ошибка", "<p>" + esc(err.message) + "</p>" + btn("logout", "Выйти"));
