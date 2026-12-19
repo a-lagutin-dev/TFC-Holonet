@@ -28,19 +28,40 @@ select x->>'id','archive' from public.desk,jsonb_array_elements(posts) x where x
 union select post->>'id','archive' from public.history where post->>'status'='live'
 on conflict do nothing;
 
-create function tfc_delivery.card(p jsonb) returns jsonb language sql immutable set search_path='' as $$
- select jsonb_build_object('allowed_mentions',jsonb_build_object('parse','[]'::jsonb),'embeds',
- jsonb_build_array(jsonb_build_object(
- 'author',jsonb_build_object('name',case when p->>'side'='1' then 'Вестник Независимых Систем' else 'Голос Корусанта' end),
- 'title',left(p->>'title',125),'description',left(p->>'lead',280),
- 'url','https://tfc-holonet.github.io/#'||case when p->>'side'='1' then 'cis' else 'rep' end||'/post/'||(p->>'id'),
- 'color',case when p->>'side'='1' then 14430535 else 3644399 end,
- 'footer',jsonb_build_object('text','TFC HoloNet • '||coalesce(p->>'stamp','')||' CRS')
- )||case when p->>'img' ~ '^img/[0-5][.]webp([?]v=[0-9]+)?$' then
- jsonb_build_object('image',jsonb_build_object('url','https://tfc-holonet.github.io/'||(p->>'img')))
- when p->>'img' ~ '^https://[a-zA-Z0-9.-]+/[^[:space:]<>]+$' and length(p->>'img')<=1024 then
- jsonb_build_object('image',jsonb_build_object('url',p->>'img')) else '{}'::jsonb end))
-$$;
+create function tfc_delivery.card(p jsonb) returns jsonb language plpgsql immutable set search_path='' as $$
+declare
+ cis boolean:=p->>'side'='1';
+ site constant text:='https://tfc-holonet.github.io/';
+ dest text:=site||'#'||case when cis then 'cis' else 'rep' end||'/post/'||(p->>'id');
+ cover text:=p->>'img';
+ heading text:=case when cis then 'ОЧЕРЕДНОЙ ВЫПУСК ВЕСТНИКА КНС' else 'ОЧЕРЕДНОЙ ВЫПУСК ГОЛОСА КОРУСАНТА' end;
+ tagline text:=case when cis then 'Главные новости Независимых Систем каждый день!' else 'Главные новости Галактики каждый день!' end;
+ stamp text:=substring(p->>'stamp' from '([01][0-9]:[0-5][0-9]|2[0-3]:[0-5][0-9])');
+ title text:=regexp_replace(left(p->>'title',125),'[[:cntrl:]]+',' ','g');
+ lead text:=regexp_replace(left(p->>'lead',280),'[[:cntrl:]]+',' ','g');
+begin
+ if cover ~ '^img/[0-5][.]webp([?]v=[0-9]+)?$' then
+ cover:=site||split_part(cover,'?',1);
+ elsif cover is null or cover !~ '^https://[a-zA-Z0-9.-]+/[^[:space:]<>]+$' or length(cover)>1024 then
+ cover:=site||case when cis then 'img/5.webp' else 'img/0.webp' end;
+ end if;
+ title:=regexp_replace(title,'([\\*_~|`<>\[\]])','\\\1','g');
+ lead:=regexp_replace(lead,'([\\*_~|`<>\[\]])','\\\1','g');
+ return jsonb_build_object(
+ 'username',case when cis then 'Вестник Независимых Систем' else 'Голос Корусанта' end,
+ 'flags',32768,'allowed_mentions',jsonb_build_object('parse','[]'::jsonb),
+ 'components',jsonb_build_array(
+ jsonb_build_object('type',10,'content','## 🌎 '||heading||E' 🌎\n'||tagline),
+ jsonb_build_object('type',17,'accent_color',case when cis then 14430535 else 3891696 end,'components',jsonb_build_array(
+ jsonb_build_object('type',10,'content',case when cis then '-# 🔴 **НОВОСТИ · 📡 ГОЛОНЕТ**' else '-# 🔵 **НОВОСТИ · 📡 ГОЛОНЕТ**' end),
+ jsonb_build_object('type',10,'content','### '||title),
+ jsonb_build_object('type',10,'content',lead),
+ jsonb_build_object('type',12,'items',jsonb_build_array(jsonb_build_object('media',jsonb_build_object('url',cover),'description',left(p->>'title',125)))),
+ jsonb_build_object('type',14,'divider',true,'spacing',1),
+ jsonb_build_object('type',10,'content','-# 🕒 '||coalesce(stamp||' по Корусанту','Время не указано')),
+ jsonb_build_object('type',1,'components',jsonb_build_array(jsonb_build_object('type',2,'style',5,'label','Читать на сайте','emoji',jsonb_build_object('name','📰'),'url',dest)))
+ ))));
+end $$;
 
 create schema tfc_transport;
 revoke all on schema tfc_transport from public,anon,authenticated;
@@ -52,7 +73,7 @@ begin
  select decrypted_secret into strict hook from vault.decrypted_secrets where name='tfc_discord_webhook';
  if hook !~ '^https://discord[.]com/api/webhooks/[0-9]+/[a-zA-Z0-9_-]+$' then raise exception 'Invalid webhook';end if;
  perform set_config('http.curlopt_timeout_ms','10000',true);
- select status,content into reply from tfc_transport.http_post((hook||'?wait=true')::varchar,payload::text::varchar,'application/json'::varchar);
+ select status,content into reply from tfc_transport.http_post((hook||'?wait=true&with_components=true')::varchar,payload::text::varchar,'application/json'::varchar);
  return jsonb_build_object('status',reply.status,'message',case when reply.status=200 then reply.content::jsonb->>'id' end);
 exception when others then return '{}'::jsonb;
 end $$;
