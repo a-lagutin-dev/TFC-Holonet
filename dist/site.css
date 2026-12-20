@@ -1,49 +1,49 @@
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-latin-400-normal.woff2?v=7);
+  src: url(roboto-latin-400-normal.woff2?v=8);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-latin-700-normal.woff2?v=7);
+  src: url(roboto-latin-700-normal.woff2?v=8);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-cyrillic-400-normal.woff2?v=7);
+  src: url(roboto-cyrillic-400-normal.woff2?v=8);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-cyrillic-700-normal.woff2?v=7);
+  src: url(roboto-cyrillic-700-normal.woff2?v=8);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-latin-400-normal.woff2?v=7);
+  src: url(roboto-condensed-latin-400-normal.woff2?v=8);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-latin-700-normal.woff2?v=7);
+  src: url(roboto-condensed-latin-700-normal.woff2?v=8);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=7);
+  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=8);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=7);
+  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=8);
   unicode-range: U+0400-052F;
 }
 
@@ -152,7 +152,7 @@ header:before {
   z-index: -1;
   background:
     linear-gradient(0deg, #020a16aa, transparent 45%),
-    url(img/capital.webp?v=7) center 61% / cover;
+    url(img/capital.webp?v=8) center 61% / cover;
 }
 .red header:before {
   filter: hue-rotate(145deg);
@@ -974,4 +974,179 @@ dialog select option {
 }
 #art-status:empty {
   display: none;
+}
+.prose {
+  font-size: 18px;
+  line-height: 1.8;
+  color: #d4deed;
+}
+.prose > * + * {
+  margin-top: 1em;
+}
+.prose h3 {
+  color: white;
+  font-size: 1.32em;
+  line-height: 1.25;
+}
+.prose blockquote {
+  margin-inline: 0;
+  padding: 12px 18px;
+  border-left: 3px solid var(--c);
+  background: var(--d);
+  font-style: italic;
+}
+.prose ol,
+.prose ul {
+  padding-left: 1.5em;
+}
+.prose li::marker {
+  color: var(--c);
+}
+dialog:has(#proof) {
+  width: min(1180px, 96vw);
+  max-height: 94dvh;
+  padding: 22px;
+}
+form:has(#proof) {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  column-gap: 24px;
+  align-items: start;
+}
+form:has(#proof) > * {
+  min-width: 0;
+}
+form:has(#proof) > button {
+  justify-self: start;
+}
+#proof {
+  grid-column: 2;
+  grid-row: 1/4;
+  position: sticky;
+  top: 0;
+  max-height: 78dvh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--b);
+  border-radius: 9px;
+}
+.proof-bar,
+.format {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  background: #050b1666;
+  padding: 8px;
+}
+.proof-bar {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  z-index: 1;
+  border-bottom: 1px solid var(--b);
+}
+.proof-bar b {
+  margin-right: auto;
+  padding-left: 6px;
+}
+#proof button,
+.format button[data-fmt] {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--b);
+  border-radius: 5px;
+  color: #ebf3ff;
+  background: var(--panel);
+  justify-content: center;
+  min-height: 36px;
+  font-size: 14px;
+}
+#proof button[aria-pressed="true"],
+.format button[data-fmt]:hover {
+  color: var(--c);
+  background: var(--d);
+  border-color: var(--c);
+}
+.proof-note:not(:empty) {
+  padding: 8px 14px;
+  color: var(--gold);
+  font-size: 13px;
+}
+#proof h1 {
+  font-size: 26px;
+}
+#proof .poster > div:first-child {
+  margin-top: 0;
+  padding-top: 16px;
+}
+#proof .text,
+#proof .cover > div,
+#proof .poster > div {
+  padding-inline: 18px;
+}
+#proof .text p,
+#proof .prose,
+#proof .poster p {
+  font-size: 16px;
+}
+#proof.feed .text {
+  display: none;
+}
+#proof .cover > img {
+  aspect-ratio: 1.95;
+}
+#proof .cover > div {
+  padding-block: 18px;
+}
+#proof .cover h1 {
+  font-size: 21px;
+}
+.format {
+  border: 1px solid var(--b);
+  border-radius: 6px 6px 0 0;
+}
+.format button[data-fmt] {
+  min-width: 36px;
+  font-size: 16px;
+}
+#copy-body {
+  display: block;
+  border-radius: 0 0 6px 6px;
+  resize: vertical;
+  min-height: 220px;
+  line-height: 1.5;
+  margin: 0;
+}
+.writing small {
+  font: 13px/1.45 roboto;
+  color: var(--fade);
+  text-transform: none;
+  letter-spacing: 0;
+  background: none;
+  margin: 8px 0 14px;
+  padding: 0;
+}
+@media (max-width: 900px) {
+  form:has(#proof) {
+    display: block;
+  }
+  dialog:has(#proof) {
+    padding: 14px;
+  }
+  #proof {
+    position: static;
+    max-height: 70dvh;
+    margin-bottom: 12px;
+  }
+  .proof-bar b {
+    font-size: 14px;
+  }
+  #proof button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .prose {
+    font-size: 17px;
+  }
 }
