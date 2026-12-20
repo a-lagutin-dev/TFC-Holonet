@@ -492,3 +492,50 @@ test("Выбор обложки не публикует статью и сохр
   assert.equal(d.querySelector("dialog form").elements.status.value, "draft");
   w.close();
 });
+
+test("Оформление статьи экранирует HTML и сохраняет структуру", () => {
+  const d = page(),
+    w = d.defaultView;
+  const box = d.createElement("div");
+  box.innerHTML = w.articleText(
+    "## Новости\n**Жирный** _курсив_ ++линия++ ~~удалено~~\n> Цитата\n- Раз\n- Два\n1. Шаг\n\n<img onerror=alert(1)>\nabc_def_ghi",
+  );
+  assert.equal(box.querySelector("h3").textContent, "Новости");
+  for (const tag of ["b", "i", "u", "s", "blockquote", "ol"])
+    assert.equal(box.querySelectorAll(tag).length, 1);
+  assert.equal(box.querySelectorAll("ul li").length, 2);
+  assert.equal(box.querySelector("img"), null);
+  assert.match(box.textContent, /abc_def_ghi/);
+  w.close();
+});
+test("Редактор • выделение, отмена, предпросмотр и черновик", async () => {
+  const d = page(),
+    w = d.defaultView;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  w.eval('session={};state={role:"editor",posts:[],rev:0}');
+  await w.account("edit", null, {
+    body: "Первая\nВторая",
+    img: "img/3.webp?v=2",
+  });
+  const form = d.querySelector("dialog form"),
+    f = form.elements;
+  const press = (k) => form.querySelector('[data-fmt="' + k + '"]').click();
+  f.body.setSelectionRange(0, 6);
+  press("**");
+  assert.equal(form.querySelector("#proof .prose b").textContent, "Первая");
+  press("**");
+  assert.equal(f.body.value, "Первая\nВторая");
+  f.body.select();
+  press("1.");
+  assert.equal(form.querySelectorAll("#proof ol li").length, 2);
+  press("clear");
+  assert.equal(f.body.value, "Первая\nВторая");
+  assert.match(form.querySelector("#proof img").src, /3.webp/);
+  f.img.value = "https://example.org/a.jpg";
+  f.img.dispatchEvent(new w.Event("change"));
+  assert.equal(form.querySelector("#proof img").src, f.img.value);
+  form.querySelector("#proof button:last-child").click();
+  assert.ok(form.querySelector("#proof.feed .cover"));
+  assert.equal(f.status.value, "draft");
+  w.close();
+});

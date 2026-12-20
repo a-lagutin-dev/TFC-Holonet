@@ -53,6 +53,7 @@ function bindCovers(article, faction) {
       if (!root.isConnected || !dialog.open || faction !== side) return;
       if (action === "accept") {
         fields.img.value = result.url;
+        fields.img.dispatchEvent(new Event("change"));
         status.textContent =
           "Обложка выбрана. Сохраните статью, чтобы применить её.";
         box

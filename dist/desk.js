@@ -310,11 +310,12 @@ async function account(a, id, draft) {
       const articleId = p.id || crypto.randomUUID();
       form(
         "Редактор статьи",
-        options(
-          "cat",
-          cats.map((x, i) => [i, x]),
-          p.cat,
-        ) +
+        '<div class="editor-fields">' +
+          options(
+            "cat",
+            cats.map((x, i) => [i, x]),
+            p.cat,
+          ) +
           input(
             "title",
             "Заголовок",
@@ -323,7 +324,7 @@ async function account(a, id, draft) {
             "required maxlength=125",
           ) +
           input("lead", "Лид", "area", p.lead, "required maxlength=280") +
-          input("body", "Текст", "area", p.body) +
+          editorText(p.body) +
           (edit ? coverControls() : "") +
           input(
             "img",
@@ -332,6 +333,9 @@ async function account(a, id, draft) {
             p.img?.startsWith("img/") ? "" : p.img,
             'pattern="https://.+"',
           ) +
+          "</div>" +
+          previewPanel() +
+          '<div class="publish-fields">' +
           input(
             "link",
             "Видео или документ HTTPS",
@@ -367,7 +371,8 @@ async function account(a, id, draft) {
                   .slice(0, 16)
               : "",
             "",
-          ),
+          ) +
+          "</div>",
         "Сохранить",
         async (v) => {
           if (v.status === "scheduled" && !v.due)
@@ -389,6 +394,7 @@ async function account(a, id, draft) {
         },
         p.id ? btn("history:" + p.id, "История версий") : "",
       );
+      bindEditor(p);
       if (edit) bindCovers(articleId, side);
     }
   } catch (err) {
