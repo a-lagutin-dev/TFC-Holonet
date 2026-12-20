@@ -1,49 +1,49 @@
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-latin-400-normal.woff2?v=8);
+  src: url(roboto-latin-400-normal.woff2?v=9);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-latin-700-normal.woff2?v=8);
+  src: url(roboto-latin-700-normal.woff2?v=9);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto;
   font-weight: 400;
-  src: url(roboto-cyrillic-400-normal.woff2?v=8);
+  src: url(roboto-cyrillic-400-normal.woff2?v=9);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto;
   font-weight: 700;
-  src: url(roboto-cyrillic-700-normal.woff2?v=8);
+  src: url(roboto-cyrillic-700-normal.woff2?v=9);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-latin-400-normal.woff2?v=8);
+  src: url(roboto-condensed-latin-400-normal.woff2?v=9);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-latin-700-normal.woff2?v=8);
+  src: url(roboto-condensed-latin-700-normal.woff2?v=9);
   unicode-range: U+0000-03FF, U+2000-2FFF;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 400;
-  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=8);
+  src: url(roboto-condensed-cyrillic-400-normal.woff2?v=9);
   unicode-range: U+0400-052F;
 }
 @font-face {
   font-family: roboto-condensed;
   font-weight: 700;
-  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=8);
+  src: url(roboto-condensed-cyrillic-700-normal.woff2?v=9);
   unicode-range: U+0400-052F;
 }
 
@@ -152,7 +152,7 @@ header:before {
   z-index: -1;
   background:
     linear-gradient(0deg, #020a16aa, transparent 45%),
-    url(img/capital.webp?v=8) center 61% / cover;
+    url(img/capital.webp?v=9) center 61% / cover;
 }
 .red header:before {
   filter: hue-rotate(145deg);
@@ -1149,4 +1149,34 @@ form:has(#proof) > button {
   .prose {
     font-size: 17px;
   }
+}
+.prose li > ol,
+.prose li > ul {
+  margin: 0.22em 0;
+  padding-left: 1.55em;
+}
+.prose ol ol {
+  list-style-type: decimal;
+}
+.prose ol ol > li::marker {
+  content: counters(list-item, ".") ". ";
+  font-size: 0.92em;
+}
+.prose ol ol {
+  padding-left: 2.55em;
+}
+.prose ol ol ol {
+  padding-left: 3.45em;
+}
+.prose ol ol ol ol {
+  padding-left: 4.15em;
+}
+.format button[data-fmt="child"] {
+  font-size: 14px;
+  color: var(--c);
+  background: var(--d);
+}
+.format button[data-fmt="indent"],
+.format button[data-fmt="outdent"] {
+  font-size: 19px;
 }

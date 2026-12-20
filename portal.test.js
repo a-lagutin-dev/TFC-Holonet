@@ -539,3 +539,39 @@ test("Редактор • выделение, отмена, предпросм�
   assert.equal(f.status.value, "draft");
   w.close();
 });
+test("Подпункты • вложенные и смешанные списки, возврат к основному уровню", () => {
+  const d = page(),
+    w = d.defaultView,
+    box = d.createElement("div");
+  box.innerHTML = w.articleText(
+    "1. План\n  1. **Разведка**\n    - Отчёт\n  2. Сводка\n2. Итоги\n\nТекст",
+  );
+  assert.equal(box.querySelectorAll(".prose>ol>li").length, 2);
+  assert.equal(box.querySelectorAll("ol ol>li").length, 2);
+  assert.equal(box.querySelector("ol ol b").textContent, "Разведка");
+  assert.equal(box.querySelector("ol ol ul li").textContent, "Отчёт");
+  assert.equal(box.querySelector(".prose>p").textContent, "Текст");
+  w.close();
+});
+test("Подпункты • кнопки, предпросмотр и сохранение структуры в тексте", async () => {
+  const d = page(),
+    w = d.defaultView;
+  await new Promise((r) => setTimeout(r, 0));
+  w.eval('session={};state={role:"editor",posts:[],rev:0}');
+  await w.account("edit", null, { body: "1. План" });
+  const body = d.querySelector("#copy-body"),
+    press = (k) => d.querySelector('[data-fmt="' + k + '"]').click();
+  body.setSelectionRange(7, 7);
+  press("child");
+  assert.equal(body.value, "1. План\n  1. ");
+  body.setRangeText("Шаг");
+  press("outdent");
+  assert.equal(d.querySelectorAll("#proof .prose>ol>li").length, 2);
+  press("indent");
+  assert.equal(d.querySelector("#proof ol ol li").textContent, "Шаг");
+  assert.equal(new w.FormData(body.form).get("body"), "1. План\n  1. Шаг");
+  body.value = "Тема";
+  press("child");
+  assert.equal(body.value, "- Тема\n  - ");
+  w.close();
+});

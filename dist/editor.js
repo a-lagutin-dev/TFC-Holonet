@@ -14,44 +14,146 @@ function inlineArticle(line, plain = false) {
   }
   return parts.map((p, i) => (plain || i % 2 ? p : esc(p))).join("");
 }
-const linePrefix = /^(##|>|-|\d+\.)[ \t]+/;
+const linePrefix = /^[ \t]*(##|>|-|\d+\.)[ \t]+/;
+const maxDepth = 3;
+function listItem(line) {
+  const m = line.match(/^([ \t]*)(-|\d+\.)[ \t]+/);
+  if (!m) return null;
+  return {
+    depth: Math.floor(m[1].replace(/\t/g, "  ").length / 2),
+    marker: m[2],
+    body: line.slice(m[0].length),
+  };
+}
 function articleText(value) {
-  const blocks = [];
-  let list = "",
-    paragraph = [];
+  const blocks = [],
+    stack = [];
+  let paragraph = [];
   function flush() {
     if (paragraph.length) blocks.push("<p>" + paragraph.join("<br>") + "</p>");
     paragraph = [];
-    if (list) blocks.push("</" + list + ">");
-    list = "";
+  }
+  function closeList() {
+    blocks.push("</li></" + stack.pop() + ">");
   }
   for (const line of (value || "").split(/\r?\n/)) {
+    const item = listItem(line);
+    if (item) {
+      flush();
+      const depth = Math.min(item.depth, stack.length, maxDepth),
+        group = item.marker === "-" ? "ul" : "ol";
+      while (stack.length > depth + 1) closeList();
+      if (stack[depth] && stack[depth] !== group) closeList();
+      if (stack.length === depth) {
+        stack.push(group);
+        blocks.push("<" + group + ">");
+      } else blocks.push("</li>");
+      blocks.push("<li>" + inlineArticle(item.body));
+      continue;
+    }
+    while (stack.length) closeList();
     const prefix = line.match(linePrefix)?.[1];
     if (!prefix && line.trim()) {
-      if (list) flush();
       paragraph.push(inlineArticle(line));
       continue;
     }
-    const group = prefix === "-" ? "ul" : prefix?.endsWith(".") ? "ol" : "";
-    if (!group || group !== list) flush();
-    if (!prefix) continue;
-    if (group && !list) {
-      list = group;
-      blocks.push("<" + list + ">");
+    flush();
+    if (prefix) {
+      const tag = prefix === "##" ? "h3" : "blockquote";
+      blocks.push(
+        "<" +
+          tag +
+          ">" +
+          inlineArticle(line.replace(linePrefix, "")) +
+          "</" +
+          tag +
+          ">",
+      );
     }
-    const tag = group ? "li" : prefix === "##" ? "h3" : "blockquote";
-    blocks.push(
-      "<" +
-        tag +
-        ">" +
-        inlineArticle(line.replace(linePrefix, "")) +
-        "</" +
-        tag +
-        ">",
-    );
   }
+  while (stack.length) closeList();
   flush();
   return '<div class="prose">' + blocks.join("") + "</div>";
+}
+function changeLevel(field, key) {
+  const text = field.value,
+    start = field.selectionStart,
+    end = field.selectionEnd;
+  const a = text.slice(0, start).lastIndexOf("\n") + 1;
+  const newline = text.indexOf(
+    "\n",
+    end > start && text[end - 1] === "\n" ? end - 1 : end,
+  );
+  let b = newline < 0 ? text.length : newline;
+  const lines = text.slice(a, b).split("\n"),
+    first = listItem(lines[0]);
+  const prev = listItem(
+    text
+      .slice(0, Math.max(0, a - 1))
+      .split("\n")
+      .at(-1),
+  );
+  const hint = (message) => {
+    field.closest(".writing").querySelector("small").textContent = message;
+  };
+  let result;
+  if (key === "child") {
+    const last = lines.at(-1),
+      parent = listItem(last);
+    if (!last.trim() || (parent && !parent.body.trim()))
+      return hint("Сначала введите текст основного пункта.");
+    if (parent?.depth >= maxDepth)
+      return hint("Достигнут четвёртый уровень списка.");
+    if (!parent)
+      lines[lines.length - 1] = "- " + last.replace(linePrefix, "").trimStart();
+    lines.push(
+      "  ".repeat((parent?.depth || 0) + 1) +
+        (parent && parent.marker !== "-" ? "1. " : "- "),
+    );
+    result = lines.join("\n");
+  } else {
+    const up = key === "outdent";
+    if (up && (!first || !first.depth))
+      return hint("Этот пункт уже на верхнем уровне.");
+    if (!up && (!prev || !prev.body.trim() || prev.depth < (first?.depth || 0)))
+      return hint("Для вложения нужен предыдущий пункт списка.");
+    const base = first?.depth || 0;
+    // Keep children attached when moving their parent.
+    while (b < text.length) {
+      const stop = text.indexOf("\n", b + 1),
+        next = stop < 0 ? text.length : stop;
+      const line = text.slice(b + 1, next);
+      if (!(listItem(line)?.depth > base)) break;
+      lines.push(line);
+      b = next;
+    }
+    if (lines.some((l) => !l.trim()))
+      return hint("Выберите пункты без пустых строк.");
+    if (!up && lines.some((l) => listItem(l)?.depth >= maxDepth))
+      return hint("Достигнут четвёртый уровень списка.");
+    result = lines
+      .map((l) => {
+        const item = listItem(l);
+        const depth = Math.max(0, (item?.depth ?? base) + (up ? -1 : 1));
+        return (
+          "  ".repeat(depth) +
+          (item?.marker || (prev?.marker === "-" ? "-" : "1.")) +
+          " " +
+          (item?.body ?? l.trimStart())
+        );
+      })
+      .join("\n");
+  }
+  if (text.length - b + a + result.length > field.maxLength)
+    return hint("Превышен лимит текста.");
+  field.focus({ preventScroll: true });
+  field.setRangeText(
+    result,
+    a,
+    b,
+    key === "child" || start === end ? "end" : "select",
+  );
+  field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 function editorText(value) {
   const tools = [
@@ -63,6 +165,9 @@ function editorText(value) {
     [">", "Цитата", "❝"],
     ["-", "Маркированный список", "• ≡"],
     ["1.", "Нумерованный список", "1. ≡"],
+    ["child", "Добавить подпункт", "+ Подпункт"],
+    ["indent", "Сделать подпунктом", "→"],
+    ["outdent", "На уровень выше", "←"],
     ["clear", "Снять форматирование", "T×"],
   ];
   return (
@@ -83,10 +188,12 @@ function editorText(value) {
       .join("") +
     '</div><textarea id="copy-body" name="body" required maxlength="40000">' +
     esc(value) +
-    "</textarea><small>Выделите фрагмент или поставьте курсор в строку для оформления.</small></div>"
+    "</textarea><small>«+ Подпункт» добавляет строку под текущим пунктом. Стрелки меняют уровень выделенных строк.</small></div>"
   );
 }
 function formatSelection(field, key) {
+  if (["child", "indent", "outdent"].includes(key))
+    return changeLevel(field, key);
   const text = field.value,
     marker = inlineStyles[key];
   let a = field.selectionStart,
@@ -114,7 +221,7 @@ function formatSelection(field, key) {
           l.trim().startsWith(key) &&
           l.trim().endsWith(key)
         : l.match(linePrefix)?.[1] === key ||
-          (key === "1." && /^\d+\.\s/.test(l))),
+          (key === "1." && /^\s*\d+\.\s/.test(l))),
   );
   let number = 0;
   const result = lines
@@ -129,6 +236,9 @@ function formatSelection(field, key) {
         );
       }
       return (
+        (!undo && (key === "1." || key === "-")
+          ? "  ".repeat(Math.min(maxDepth, listItem(line)?.depth || 0))
+          : "") +
         (undo && line.trim()
           ? ""
           : (key === "1." ? ++number + "." : key) + " ") +
@@ -195,7 +305,15 @@ function bindEditor(post) {
     button.onmousedown = (e) => e.preventDefault();
     button.onclick = () => formatSelection(body, button.dataset.fmt);
   }
+  const hint = body.closest(".writing").querySelector("small"),
+    defaultHint = hint.textContent;
+  body.addEventListener("input", () => (hint.textContent = defaultHint));
   body.onkeydown = (e) => {
+    if (e.altKey && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      changeLevel(body, e.key === "ArrowRight" ? "indent" : "outdent");
+      return;
+    }
     const key = { b: "**", i: "_", u: "++" }[e.key.toLowerCase()];
     if ((e.ctrlKey || e.metaKey) && key) {
       e.preventDefault();
