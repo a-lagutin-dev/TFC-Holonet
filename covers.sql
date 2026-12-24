@@ -11,7 +11,7 @@ alter table public.ai_config add column cover_daily integer not null default 10 
 
 create function public.cover_limit(amount int) returns void language plpgsql security definer set search_path='' as $$
 begin
- if not exists(select from public.desk where owner_id=auth.uid()) then raise exception 'Только для владельца'; end if;
+ if not exists(select from public.desk where owner_id=auth.uid()) then raise exception 'Только для супер администратора'; end if;
  update public.ai_config set cover_daily=amount where id=1;
 end $$;
 revoke all on function public.cover_limit from public,anon;
@@ -32,7 +32,7 @@ begin
  if who is null or side_id is null or side_id not in (0,1) or post_id is null then raise exception 'Нет доступа'; end if;
  select rank into r from public.staff where uid=who and ban is null;
  if exists(select from public.desk where owner_id=who) then r:='owner'; end if;
- if r is null or r not in ('owner','deputy','full_editor',case when side_id=1 then 'cis_editor' else 'editor' end) or exists(select from public.desk,jsonb_array_elements(posts) p where p->>'id'=post_id::text and p->>'side'<>side_id::text) then raise exception 'Нет доступа';end if;
+ if r is null or r not in ('owner','deputy','full_editor') or exists(select from public.desk,jsonb_array_elements(posts) p where p->>'id'=post_id::text and p->>'side'<>side_id::text) then raise exception 'Нет доступа';end if;
  personal:=case when r in ('owner','deputy') then 4 else 2 end;
  select * into strict cfg from public.ai_config where id=1 for update;
  if op='finish' then

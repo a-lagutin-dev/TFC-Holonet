@@ -1,6 +1,6 @@
 create table if not exists public.desk(id int primary key check(id=1),owner_id uuid,rev int default 0,posts jsonb default '[]',settings jsonb default '{}');
 insert into public.desk(id) values(1) on conflict do nothing;
-create table if not exists public.staff(uid uuid primary key,login text unique,rank text default 'member',ban text);
+create table if not exists public.staff(uid uuid primary key,login text unique,rank text default 'member' check (rank in ('member','moderator','full_editor','deputy')),ban text);
 create table if not exists public.mail(id bigint generated always as identity primary key,uid uuid,side int,kind text,msg text,sent timestamptz default now());
 create table if not exists public.history(id bigint generated always as identity primary key,post jsonb,changed timestamptz default now());
 alter table public.desk enable row level security;
@@ -35,9 +35,9 @@ select rank,ban into r,blocked from public.staff where uid=u;
 if d.owner_id=u then r:='owner'; elsif blocked is not null then raise exception 'Блокировка: %',blocked; end if;
 end if;
 manager:=r in ('owner','deputy');
-editor:=manager or r='full_editor' or (r='editor' and s=0) or (r='cis_editor' and s=1);
+editor:=manager or r='full_editor';
 if action='read' then
-return jsonb_build_object('role',r,'login',name,'profile',public.holo_discord(u),'discord',exists(select 1 from auth.identities where user_id=u and provider='discord'),'rev',d.rev,'settings',d.settings,'posts',coalesce((select jsonb_agg(x) from jsonb_array_elements(d.posts) x where x->>'status'='live' or manager or r='full_editor' or r='editor' and x->>'side'='0' or r='cis_editor' and x->>'side'='1'),'[]'));
+return jsonb_build_object('role',r,'login',name,'profile',public.holo_discord(u),'discord',exists(select 1 from auth.identities where user_id=u and provider='discord'),'rev',d.rev,'settings',d.settings,'posts',coalesce((select jsonb_agg(x) from jsonb_array_elements(d.posts) x where x->>'status'='live' or manager or r='full_editor'),'[]'));
 end if;
 if u is null or s is null or s not in(0,1) then raise exception 'Нет доступа'; end if;
 if action='mail' then
@@ -48,7 +48,7 @@ elsif action='people' and manager then
 return (select jsonb_agg(jsonb_build_object('login',login,'rank',rank,'ban',ban,'profile',public.holo_discord(uid)) order by login) from public.staff where uid is distinct from d.owner_id);
 elsif action='role' and manager then
 select uid into target from public.staff where login=data->>'login';
-if target is null or target=u or target=d.owner_id or coalesce(data->>'rank','') not in ('member','full_editor','editor','cis_editor','moderator','deputy') or (r='deputy' and (data->>'rank'='deputy' or exists(select from public.staff where uid=target and rank='deputy'))) then raise exception 'Нет доступа'; end if;
+if target is null or target=u or target=d.owner_id or coalesce(data->>'rank','') not in ('member','full_editor','moderator','deputy') or (r='deputy' and (data->>'rank'='deputy' or exists(select from public.staff where uid=target and rank='deputy'))) then raise exception 'Нет доступа'; end if;
 update public.staff set rank=data->>'rank',ban=nullif(trim(left(data->>'ban',250)),'') where uid=target;
 elsif action='inbox' and (editor or r='moderator') then
 return (select jsonb_agg(jsonb_build_object('kind',kind,'msg',msg,'login',login) order by sent desc) from public.mail join public.staff using(uid) where side=s);

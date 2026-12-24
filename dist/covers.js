@@ -85,7 +85,7 @@ function bindCovers(article, faction) {
         " из 2";
       status.textContent =
         !result.active || !result.daily
-          ? "Создание выключено владельцем."
+          ? "Создание выключено супер администратором."
           : !result.article
             ? "Лимит этой статьи исчерпан. Можно выбрать готовую обложку или указать ссылку."
             : !remaining
