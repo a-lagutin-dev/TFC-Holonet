@@ -17,19 +17,21 @@ language sql stable security invoker set search_path='' as $$
  from auth.identities where provider='discord' and user_id=account_id limit 1
 $$;
 revoke all on function public.holo_discord(uuid) from public,anon,authenticated;
+create or replace function public.discord_session() returns uuid
+language sql stable security definer set search_path='' as $$
+ select auth.uid() where auth.uid() is not null
+ and auth.jwt()->'amr' @> '[{"method":"oauth"}]'::jsonb
+ and exists(select from auth.identities where user_id=auth.uid() and provider='discord')
+$$;
+revoke all on function public.discord_session() from public,anon;
+grant execute on function public.discord_session() to authenticated;
 create or replace function public.holo(action text, data jsonb default '{}') returns jsonb language plpgsql security definer set search_path='' as $$
 declare u uuid:=auth.uid(); d public.desk; r text:='guest'; s int:=(data->>'side')::int; p jsonb:=data->'post'; oldpost jsonb; target uuid; name text; manager boolean; editor boolean; blocked text;
 begin
 select * into d from public.desk where id=1 for update;
 if u is not null then
-select login into name from public.staff where uid=u;
-if name is null then
-select split_part(email,'@',1) into name from auth.users where id=u and email ~ '^[a-z0-9_]{3,24}@login[.]tfc-holonet[.]invalid$';
-if name is null and exists(select 1 from auth.identities where user_id=u and provider='discord') then
-name:='discord:'||left(md5(u::text),16);
-end if;
-end if;
-if name is null then raise exception 'Недопустимый логин'; end if;
+if public.discord_session() is distinct from u then raise exception 'Войдите через Discord'; end if;
+select coalesce((select login from public.staff where uid=u),'discord:'||left(md5(u::text),16)) into name;
 insert into public.staff(uid,login) values(u,name) on conflict(uid) do nothing;
 select rank,ban into r,blocked from public.staff where uid=u;
 if d.owner_id=u then r:='owner'; elsif blocked is not null then raise exception 'Блокировка: %',blocked; end if;

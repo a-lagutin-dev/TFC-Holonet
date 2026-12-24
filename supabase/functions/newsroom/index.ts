@@ -34,6 +34,13 @@ Deno.serve(async (req) => {
     });
     if (!who.ok) return reply({ message: "Войдите повторно" }, 401);
     const { id } = await who.json();
+    const check = await fetch(url + "/rest/v1/rpc/discord_session", {
+      method: "POST",
+      headers: { apikey: key, Authorization: auth, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    if (!check.ok || (await check.json()) !== id)
+      return reply({ message: "Войдите через Discord" }, 403);
     const { side, mode, facts, source } = await req.json();
     if (
       !id ||
