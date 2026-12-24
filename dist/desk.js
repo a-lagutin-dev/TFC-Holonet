@@ -100,11 +100,9 @@ function form(title, fields, submit, fn, extra = "") {
 }
 const ranks = {
   member: "Участник",
-  owner: "Владелец",
-  deputy: "Заместитель",
-  full_editor: "Полный редактор",
-  editor: "Редактор Республики",
-  cis_editor: "Редактор КНС",
+  owner: "Супер Администратор",
+  deputy: "Администратор",
+  full_editor: "Редактор",
   moderator: "Модератор",
 };
 let versions = [];
@@ -183,10 +181,7 @@ async function account(a, id, draft) {
       return;
     }
     let manage = ["owner", "deputy"].includes(state.role),
-      edit =
-        manage ||
-        state.role === "full_editor" ||
-        state.role === (side ? "cis_editor" : "editor");
+      edit = manage || state.role === "full_editor";
     if (a === "user") {
       modal(
         "Личный кабинет",
@@ -487,7 +482,9 @@ async function accessPanel() {
     if (locked)
       modal(
         "Доступ",
-        heading + "<p>Эту роль может изменить только владелец.</p>" + back,
+        heading +
+          "<p>Эту роль может изменить только Супер Администратор.</p>" +
+          back,
       );
     else
       form(
@@ -502,7 +499,7 @@ async function accessPanel() {
             ),
             u.rank,
           ) +
-          '</label><p class="hint">Полный редактор может публиковать новости и работать с ИИ в обоих изданиях. Управление доступом остаётся у владельца и заместителей.</p>' +
+          '</label><p class="hint">Редактор может публиковать новости и работать с ИИ в обоих изданиях. Доступом управляют Супер Администратор и Администраторы.</p>' +
           input(
             "ban",
             "Причина блокировки • оставьте пустым для разблокировки",

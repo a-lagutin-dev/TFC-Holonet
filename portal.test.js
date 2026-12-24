@@ -112,10 +112,15 @@ test("SQL", async (t) => {
     for (let i = 0; i < 3; i++) await send();
     await assert.rejects(send(), /10 минут/);
   });
-  await t.test("Владелец", async () => {
+  await t.test("Супер Администратор", async () => {
     await user(1);
     assert.equal((await call()).role, "owner");
-    await call("role", { login: "writer", rank: "editor" });
+    for (const rank of ["editor", "cis_editor"])
+      await assert.rejects(
+        call("role", { login: "writer", rank }),
+        /Нет доступа/,
+      );
+    await call("role", { login: "writer", rank: "full_editor" });
   });
   await t.test("Редактор", async () => {
     await user(2);
@@ -141,7 +146,7 @@ test("SQL", async (t) => {
     assert.equal((await call()).posts.length, 1);
   });
   await t.test(
-    "Полный редактор работает с обеими сторонами без администрирования",
+    "Редактор работает с обеими сторонами без администрирования",
     async () => {
       await user(1);
       await call("role", { login: "writer", rank: "full_editor" });
@@ -205,7 +210,7 @@ test("SQL", async (t) => {
     assert.match(newbie.login, /^discord:/);
     await assert.rejects(call("people"), /Нет доступа/);
   });
-  await t.test("Привязка сохраняет владельца", async () => {
+  await t.test("Привязка сохраняет супер администратора", async () => {
     await user(1);
     const owner = await call();
     assert.equal(owner.login, "boss");
@@ -319,18 +324,20 @@ test("ИИ проверяет фракцию, одноразовый билет 
   const db = new PGlite();
   try {
     await db.exec(
-      "create role service_role;create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text);insert into staff values('00000000-0000-0000-0000-000000000001','editor',null)",
+      "create role service_role;create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text);insert into staff values('00000000-0000-0000-0000-000000000001','member',null)",
     );
     await db.exec(read("ai.sql"));
     const start =
       "select ai_start('00000000-0000-0000-0000-000000000001',0,null) as job";
+    await db.exec("update staff set rank='full_editor'");
     await assert.rejects(db.exec(start), /выключен/);
     await db.exec(
       "update ai_config set active=true,daily=1;set role authenticated",
     );
     await assert.rejects(db.exec(start), /permission/);
-    await assert.rejects(db.exec("select ai_limit(2)"), /владельца/);
+    await assert.rejects(db.exec("select ai_limit(2)"), /супер администратора/);
     await db.exec("reset role");
+    await db.exec("update staff set rank='cis_editor'");
     await assert.rejects(db.exec(start.replace(",0,", ",1,")), /Нет доступа/);
     await db.exec("update staff set rank='full_editor'");
     const { ticket } = (await db.query(start.replace(",0,", ",1,"))).rows[0]
@@ -347,7 +354,7 @@ test("ИИ проверяет фракцию, одноразовый билет 
     await db.close();
   }
 });
-test("Поиск по Discord и назначение полного редактора", async () => {
+test("Поиск по Discord и назначение редактора", async () => {
   const d = page(),
     w = d.defaultView;
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -362,6 +369,11 @@ test("Поиск по Discord и назначение полного редак�
   assert.ok(d.querySelector(".portrait img"));
   d.querySelector(".staff-row").click();
   const f = d.querySelector("dialog form");
+  assert.deepEqual(
+    Array.from(f.elements.rank.options, (o) => o.textContent),
+    ["Участник", "Администратор", "Редактор", "Модератор"],
+  );
+  assert.equal(w.eval("ranks.owner"), "Супер Администратор");
   f.elements.rank.value = "full_editor";
   await f.onsubmit({
     preventDefault() {},
@@ -372,7 +384,7 @@ test("Поиск по Discord и назначение полного редак�
   assert.equal(w.changed.rank, "full_editor");
   w.close();
 });
-test("Обе редакции доступны полному редактору без панели доступа", async () => {
+test("Обе редакции доступны редактору без панели доступа", async () => {
   for (const route of ["#rep/", "#cis/"]) {
     const d = page(route),
       w = d.defaultView;
@@ -442,6 +454,11 @@ test("Обложки • роли, две стороны, личный и общ
     await assert.rejects(job(5, 0, 9), /Нет доступа/);
     await assert.rejects(job(4, 0, 9), /Нет доступа/);
     await assert.rejects(job(0, 1, 9), /Нет доступа/);
+    await assert.rejects(job(0, 0, 9), /Нет доступа/);
+    await assert.rejects(job(4, 1, 9), /Нет доступа/);
+    await db.query("update staff set rank='full_editor' where uid=$1", [
+      uid(0),
+    ]);
     let tmp = await job(0, 0, 11);
     await assert.rejects(job(0, 0, 12), /Дождитесь/);
     await job(0, 0, 11, "fail", tmp.ticket);
@@ -457,6 +474,7 @@ test("Обложки • роли, две стороны, личный и общ
       assert.equal((await make(2, n % 2, 20 + n)).mine, 3 - n);
     await assert.rejects(job(2, 0, 25), /Личный лимит/);
     await db.exec("update ai_config set cover_daily=8");
+    await db.query("update staff set rank='full_editor' where uid=$1", [uid(4)]);
     await assert.rejects(job(4, 1, 27), /Лимит сайта/);
     await db.exec("update cover_jobs set created=now()-interval '1 day'");
     assert.equal((await job(2, 0, 29, "status")).mine, 4);
@@ -473,7 +491,7 @@ test("Выбор обложки не публикует статью и сохр
     w = d.defaultView;
   await new Promise((resolve) => setTimeout(resolve, 0));
   w.eval(
-    'session={};state={role:"editor",login:"writer",posts:[],rev:0};rpc=async()=>({});api=async(path,v)=>{window.req=v;return v.action==="accept"?{url:"https://example.org/news.jpg"}:{active:true,mine:1,site:8,cap:2,article:1,daily:10,variants:[{id:"sample",image:"/9j/test"}]}}',
+    'session={};state={role:"full_editor",login:"writer",posts:[],rev:0};rpc=async()=>({});api=async(path,v)=>{window.req=v;return v.action==="accept"?{url:"https://example.org/news.jpg"}:{active:true,mine:1,site:8,cap:2,article:1,daily:10,variants:[{id:"sample",image:"/9j/test"}]}}',
   );
   await w.account("edit");
   const c = d.querySelector("#covers");
@@ -512,7 +530,7 @@ test("Редактор • выделение, отмена, предпросм�
   const d = page(),
     w = d.defaultView;
   await new Promise((resolve) => setTimeout(resolve, 0));
-  w.eval('session={};state={role:"editor",posts:[],rev:0}');
+  w.eval('session={};state={role:"full_editor",posts:[],rev:0}');
   await w.account("edit", null, {
     body: "Первая\nВторая",
     img: "img/3.webp?v=2",
@@ -557,7 +575,7 @@ test("Подпункты • кнопки, предпросмотр и сохр�
   const d = page(),
     w = d.defaultView;
   await new Promise((r) => setTimeout(r, 0));
-  w.eval('session={};state={role:"editor",posts:[],rev:0}');
+  w.eval('session={};state={role:"full_editor",posts:[],rev:0}');
   await w.account("edit", null, { body: "1. План" });
   const body = d.querySelector("#copy-body"),
     press = (k) => d.querySelector('[data-fmt="' + k + '"]').click();
