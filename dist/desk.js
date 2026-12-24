@@ -7,6 +7,18 @@ async function api(path, body, auth = true) {
     body: JSON.stringify(body),
   });
   let json = res.status === 204 ? {} : await res.json();
+  if (
+    !res.ok &&
+    session &&
+    (res.status === 401 ||
+      json.message === "Войдите через Discord" ||
+      (path.includes("grant_type=refresh_token") && res.status === 400))
+  ) {
+    remember(null);
+    state = { role: "guest", posts: [], rev: 0 };
+    render();
+    throw Error("Войдите через Discord");
+  }
   if (!res.ok)
     throw Error(
       json.msg ||
@@ -111,7 +123,7 @@ async function account(a, id, draft) {
     if (!ready) {
       modal(
         "Облачные функции",
-        "<p>Редакция ещё не подключила Supabase. Вход, регистрация и отправка обращений временно недоступны.</p>",
+        "<p>Редакция ещё не подключила Supabase. Вход и отправка обращений временно недоступны.</p>",
       );
       return;
     }
@@ -125,58 +137,10 @@ async function account(a, id, draft) {
       return;
     }
     if (!session) {
-      let reg = a === "register";
-      form(
-        reg ? "Регистрация" : "Вход",
-        input(
-          "login",
-          "Логин • 3–24 латинские буквы, цифры или _",
-          "text",
-          "",
-          'pattern="[a-zA-Z0-9_]{3,24}" required',
-        ) +
-          input(
-            "password",
-            "Пароль • от 8 символов",
-            "password",
-            "",
-            'minlength="8" required',
-          ),
-        reg ? "Создать аккаунт" : "Войти",
-        async (v) => {
-          if (reg) {
-            const response = await fetch(config.url + "/auth/v1/settings", {
-              headers: { apikey: config.key },
-            });
-            if (
-              response.ok &&
-              (await response.json()).mailer_autoconfirm === false
-            )
-              throw Error(
-                "Регистрация по логину пока закрыта. Администратору нужно отключить Confirm email в Supabase.",
-              );
-          }
-          let t = await api(
-            "/auth/v1/" + (reg ? "signup" : "token?grant_type=password"),
-            {
-              email: v.login.toLowerCase() + "@login.tfc-holonet.invalid",
-              password: v.password,
-            },
-          );
-          if (!t.access_token)
-            throw Error(
-              "Требуется подтверждение почты. Сообщите администрации.",
-            );
-          remember(t);
-          await sync();
-          account("user");
-        },
-        btn(
-          reg ? "user" : "register",
-          reg ? "Уже есть аккаунт" : "Регистрация",
-        ) +
-          discordButton("Войти через Discord") +
-          '<p class="hint">Уже есть логин? Сначала войдите по паролю и привяжите Discord в кабинете, чтобы сохранить роли.</p>',
+      modal(
+        "Вход в TFC HoloNet",
+        discordButton("Войти через Discord") +
+          '<p class="hint">При первом входе профиль создаётся автоматически.</p>',
       );
       return;
     }
@@ -194,10 +158,7 @@ async function account(a, id, draft) {
           (edit ? btn("desk", "Кабинет редакции") : "") +
           (edit || state.role === "moderator" ? btn("inbox", "Входящие") : "") +
           (manage ? btn("access", "Доступ") : "") +
-          btn("logout", "Выйти") +
-          (state.discord
-            ? '<p class="hint">Discord привязан</p>'
-            : discordButton("Привязать Discord")),
+          btn("logout", "Выйти"),
       );
       return;
     }

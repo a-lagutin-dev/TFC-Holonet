@@ -19,17 +19,12 @@ async function startDiscord(button) {
     if (!settings.ok)
       throw Error("Не удалось проверить доступность Discord. Повторите позже.");
     if (!(await settings.json()).external?.discord)
-      throw Error(
-        "Вход через Discord пока не включён в Supabase. Воспользуйтесь логином и паролем.",
-      );
-    const link = Boolean(session);
-    if (link) await sync();
+      throw Error("Вход через Discord временно недоступен. Повторите позже.");
     const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
     const challenge = base64url(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)),
     );
-    const path = link ? "/user/identities/authorize" : "/authorize";
-    let dest = new URL(config.url + "/auth/v1" + path);
+    const dest = new URL(config.url + "/auth/v1/authorize");
     dest.search = new URLSearchParams({
       provider: "discord",
       redirect_to: location.origin + location.pathname,
@@ -37,20 +32,6 @@ async function startDiscord(button) {
       code_challenge_method: "s256",
       scopes: "identify email",
     });
-    if (link) {
-      dest.searchParams.set("skip_http_redirect", "true");
-      headers.Authorization = "Bearer " + session.access_token;
-      const response = await fetch(dest, { headers, redirect: "error" });
-      if (!response.ok)
-        throw Error(
-          "Не удалось начать привязку. Проверьте вход и настройку Allow manual linking в Supabase.",
-        );
-      dest = new URL((await response.json()).url);
-      if (
-        !["https://discord.com", "https://discordapp.com"].includes(dest.origin)
-      )
-        throw Error("Неожиданный адрес входа Discord.");
-    }
     sessionStorage.setItem(
       oauthKey,
       JSON.stringify({
@@ -109,7 +90,7 @@ async function finishDiscord() {
   delete tokens.provider_refresh_token;
   tokens.expires_at ??= Math.floor(Date.now() / 1000) + tokens.expires_in;
   remember(tokens);
-  return pending.uid ? "Discord привязан" : "Вход через Discord выполнен";
+  return "Вход через Discord выполнен";
 }
 async function bootAuth() {
   let message;
@@ -122,6 +103,7 @@ async function bootAuth() {
     await sync();
     if (message) toast(message);
   } catch (err) {
+    if (err.message === "Войдите через Discord") await sync().catch(() => {});
     toast(err.message);
   }
 }

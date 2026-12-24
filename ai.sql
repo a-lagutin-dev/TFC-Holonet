@@ -9,7 +9,7 @@ alter table public.ai_config enable row level security;
 revoke all on public.ai_usage,public.ai_config from public,anon,authenticated;
 create function public.ai_limit(amount int) returns void language plpgsql security definer set search_path='' as $$
 begin
- if exists(select from public.desk where owner_id=auth.uid()) then
+ if exists(select from public.desk where owner_id=public.discord_session()) then
  update public.ai_config set daily=amount;
  else raise exception 'Только для супер администратора'; end if;
 end $$;

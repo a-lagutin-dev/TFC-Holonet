@@ -67,9 +67,15 @@ test("SQL", async (t) => {
       id(2) +
       "','writer@login.tfc-holonet.invalid');",
   );
+  await db.exec(
+    `create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method',current_setting('app.method',true))))$$;set app.method='oauth';insert into auth.identities values ('${id(1)}','discord'),('${id(2)}','discord');`,
+  );
   await db.exec(read("schema.sql"));
   await db.exec(read("schema.sql"));
   await db.exec("update desk set owner_id='" + id(1) + "'; set role anon");
+  await db.exec(
+    `reset role;insert into staff(uid,login) values ('${id(1)}','boss'),('${id(2)}','writer');set role anon`,
+  );
   let call = async (action = "read", data = {}) =>
     (
       await db.query("select holo($1,$2) result", [
@@ -101,6 +107,16 @@ test("SQL", async (t) => {
     assert.equal((await call()).role, "guest");
     await assert.rejects(call("save", { post, rev: 0 }), /Нет доступа/);
   });
+  await t.test(
+    "Вход по паролю закрыт даже для привязанного администратора",
+    async () => {
+      await user(1);
+      await db.exec("set app.method='password'");
+      await assert.rejects(call(), /Войдите через Discord/);
+      await assert.rejects(call("people"), /Войдите через Discord/);
+      await db.exec("set app.method='oauth'");
+    },
+  );
   await t.test("Участник", async () => {
     await user(2);
     assert.equal((await call()).role, "member");
@@ -190,7 +206,7 @@ test("SQL", async (t) => {
         "','boss@example.org');",
     );
     await user(3);
-    await assert.rejects(call(), /Недопустимый/);
+    await assert.rejects(call(), /Войдите через Discord/);
     await db.exec(
       "reset role;insert into auth.identities values ('" +
         id(3) +
@@ -229,17 +245,20 @@ test("SQL", async (t) => {
   });
   await db.close();
 });
-test("Discord доступен в обеих формах", () => {
+test("Для входа доступен только Discord", () => {
   const d = page();
   d.querySelector("[data-a=user]").click();
   assert.match(
     d.querySelector("button.discord").textContent,
     /Войти через Discord/,
   );
-  d.querySelector("[data-a=register]").click();
+  assert.equal(
+    d.querySelector("dialog input,dialog form,[data-a=register]"),
+    null,
+  );
   assert.ok(d.querySelector("button.discord"));
 });
-test("Discord выключен — сайт сохраняет форму пароля", async () => {
+test("Отключение Discord не открывает вход по паролю", async () => {
   const d = page();
   d.defaultView.fetch = async () => ({
     ok: true,
@@ -247,8 +266,11 @@ test("Discord выключен — сайт сохраняет форму пар
   });
   d.querySelector("[data-a=user]").click();
   await d.defaultView.startDiscord(d.querySelector(".discord"));
-  assert.match(d.querySelector("[role=alert]").textContent, /пока не включён/);
-  assert.ok(d.querySelector("input[type=password]"));
+  assert.match(
+    d.querySelector("[role=alert]").textContent,
+    /временно недоступен/,
+  );
+  assert.equal(d.querySelector("input[type=password]"), null);
 });
 function callback(uid = null) {
   const w = page().defaultView;
@@ -324,7 +346,7 @@ test("ИИ проверяет фракцию, одноразовый билет 
   const db = new PGlite();
   try {
     await db.exec(
-      "create role service_role;create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text);insert into staff values('00000000-0000-0000-0000-000000000001','member',null)",
+      "create role service_role;create role anon;create role authenticated;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create function public.discord_session() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text);insert into staff values('00000000-0000-0000-0000-000000000001','member',null)",
     );
     await db.exec(read("ai.sql"));
     const start =
@@ -405,7 +427,7 @@ test("Обложки • роли, две стороны, личный и общ
   const db = new PGlite();
   try {
     await db.exec(
-      "create role service_role; create role authenticated; create role anon;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text)",
+      "create role service_role; create role authenticated; create role anon;create schema auth;create function auth.uid() returns uuid language sql as $$select null::uuid$$;create function public.discord_session() returns uuid language sql as $$select null::uuid$$;create table desk(owner_id uuid,posts jsonb);create table staff(uid uuid,rank text,ban text)",
     );
     await db.exec(read("ai.sql"));
     await db.exec(read("covers.sql"));
@@ -474,7 +496,9 @@ test("Обложки • роли, две стороны, личный и общ
       assert.equal((await make(2, n % 2, 20 + n)).mine, 3 - n);
     await assert.rejects(job(2, 0, 25), /Личный лимит/);
     await db.exec("update ai_config set cover_daily=8");
-    await db.query("update staff set rank='full_editor' where uid=$1", [uid(4)]);
+    await db.query("update staff set rank='full_editor' where uid=$1", [
+      uid(4),
+    ]);
     await assert.rejects(job(4, 1, 27), /Лимит сайта/);
     await db.exec("update cover_jobs set created=now()-interval '1 day'");
     assert.equal((await job(2, 0, 29, "status")).mine, 4);

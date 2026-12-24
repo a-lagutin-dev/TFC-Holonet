@@ -11,7 +11,7 @@ alter table public.ai_config add column cover_daily integer not null default 10 
 
 create function public.cover_limit(amount int) returns void language plpgsql security definer set search_path='' as $$
 begin
- if not exists(select from public.desk where owner_id=auth.uid()) then raise exception 'Только для супер администратора'; end if;
+ if not exists(select from public.desk where owner_id=public.discord_session()) then raise exception 'Только для супер администратора'; end if;
  update public.ai_config set cover_daily=amount where id=1;
 end $$;
 revoke all on function public.cover_limit from public,anon;
