@@ -64,7 +64,7 @@ async function image(src:string,internal=false){
   const bytes=await limited(res.body,internal?3145728:10485760);
   return new Blob([bytes],{type:mime(bytes)});
 }
-async function send(payload:any,hook:string,check:boolean,message?:string){
+async function send(payload:any,hook:string,check:boolean,message?:string,recover=false,inspect=false){
   if(!/^https:\/\/discord\.com\/api\/(v\d+\/)?webhooks\/\d+\/[\w.-]+$/.test(hook))throw Error();
   const findGallery=(p:any)=>p.components.flatMap((c:any)=>[c,...(c.components||[])]).find((c:any)=>c.type===12);
   let endpoint=hook+"?wait=true&with_components=true";
@@ -74,7 +74,35 @@ async function send(payload:any,hook:string,check:boolean,message?:string){
     const current=await fetch(endpoint,{redirect:"error",signal:AbortSignal.timeout(4000)});
     if(!current.ok)return reply({status:current.status});
     const old=await current.json();
-    if(old.id!==message||old.attachments?.length||!(old.flags&32768))return reply({status:409});
+    if(check && inspect && old.id===message){
+      const media=findGallery(old)?.items?.[0]?.media;
+      const link=media?.url||"";
+      const flags={file:link.includes("/attachments/")&&link.includes("/cover."),count:old.attachments?.length,host:link.startsWith("https:")?new URL(link).hostname:"local",dimensions:[media?.width,media?.height]};
+      if(flags.file){
+        try {
+          const loaded=await image(link);
+          return reply({...flags,size:loaded.size});
+        }catch{}
+      }
+      return reply(flags);
+    }
+    if(check && recover && old.id===message){
+      const media=findGallery(old)?.items?.[0]?.media;
+      const candidates=[media?.proxy_url,media?.url].filter(Boolean);
+      for(const src of new Set(candidates)){
+        try {
+          const u=new URL(String(src));
+          if(!["cdn.discordapp.com","media.discordapp.net"].includes(u.hostname)||!u.pathname.startsWith("/attachments/"))continue;
+          const original=await image(u.href);
+          if(original.size>3145728 || original.size<2000)continue;
+          const path="recovered/"+message+"."+original.type.split("/")[1];
+          const r=await fetch(base+"/storage/v1/object/news-covers/"+path,{method:"POST",headers:{...admin,"Content-Type":original.type},body:original});
+          if(r.ok)return reply({recovered:path,size:original.size});
+        }catch{}
+      }
+      return reply({found:false,candidates:candidates.length});
+    }
+    if(old.id!==message||old.attachments?.length||!(old.flags&32768)||findGallery(old)?.items?.[0]?.media?.url?.includes("/cover."))return reply({status:409});
     const components=JSON.parse(JSON.stringify(old.components,(k,v)=>
       ["id","proxy_url","width","height","content_type","placeholder","placeholder_version","loading_state","media_id"].includes(k)?undefined:v));
     const target=findGallery({components});
@@ -99,7 +127,10 @@ async function send(payload:any,hook:string,check:boolean,message?:string){
     method:message===undefined?"POST":"PATCH",body:form,redirect:"error",signal:AbortSignal.timeout(6500)
   });
   const saved=result.ok?await result.json():null;
-  return reply({status:result.status,message:saved?.id,attached:saved?.attachments?.some((a:any)=>a.filename===filename&&a.size===blob.size)});
+  const galleryUrl=saved?.components ? findGallery(saved)?.items?.[0]?.media?.url : "";
+  const attached=Boolean(galleryUrl?.includes("/attachments/")&&galleryUrl.split("?")[0].endsWith("/"+filename)
+    || saved?.attachments?.some((a:any)=>a.filename===filename&&a.size===blob.size));
+  return reply({status:result.status,message:saved?.id,attached});
 }
 Deno.serve(async req=>{
   if(req.method==="OPTIONS")return new Response(null,{headers:cors});
@@ -114,13 +145,14 @@ Deno.serve(async req=>{
       const blob=await image(data.source);
       return new Response(blob,{headers:{...cors,"Content-Type":blob.type}});
     }
-    const data=JSON.parse(new TextDecoder().decode(await limited(req.body,65536)));
+    const data=JSON.parse(new TextDecoder().decode(await limited(req.body,4300000)));
     if(typeof data.proof!=="string"||data.proof.length!==72)return reply({},403);
     const delivery=!!data.card;
     const token=await rpc("media_internal",{proof:data.proof,delivery});
     if(!token)return reply({},403);
-    if(delivery)return await send(data.card,token,data.check===true,data.message);
+    if(delivery)return await send(data.card,token,data.check===true,data.message,data.recover===true,data.inspect===true);
 
+    if(data.archive)return await save(Uint8Array.from(atob(data.archive),c=>c.charCodeAt(0)));
     return reply({ready:true});
   }catch{return reply({message:"Не удалось сохранить обложку. Выберите файл JPG, PNG или WebP."},400);}
 });
