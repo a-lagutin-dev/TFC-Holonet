@@ -17,7 +17,7 @@ async function api(path, body, auth = true) {
     remember(null);
     state = { role: "guest", posts: [], rev: 0 };
     render();
-    throw Error("Войдите через Discord");
+    throw Error("Войдите повторно");
   }
   if (!res.ok)
     throw Error(
@@ -137,10 +137,37 @@ async function account(a, id, draft) {
       return;
     }
     if (!session) {
-      modal(
+      form(
         "Вход в TFC HoloNet",
         discordButton("Войти через Discord") +
-          '<p class="hint">При первом входе профиль создаётся автоматически.</p>',
+          '<p class="hint">Новый профиль создаётся только через Discord.</p><div class="login-rule">Вход по логину</div>' +
+          input(
+            "login",
+            "Логин",
+            "text",
+            "",
+            "required autocomplete=username autocapitalize=none minlength=3 maxlength=24",
+          ) +
+          input(
+            "password",
+            "Пароль",
+            "password",
+            "",
+            "required autocomplete=current-password maxlength=1024",
+          ),
+        "Войти",
+        async (v) => {
+          const tokens = await api(
+            "/functions/v1/legacy-login",
+            { login: v.login.trim().toLowerCase(), password: v.password },
+            false,
+          );
+          if (!tokens?.access_token || !tokens.refresh_token)
+            throw Error("Не удалось войти.");
+          remember(tokens);
+          await sync();
+          account("user");
+        },
       );
       return;
     }
