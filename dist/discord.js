@@ -103,7 +103,7 @@ async function bootAuth() {
     await sync();
     if (message) toast(message);
   } catch (err) {
-    if (err.message === "Войдите через Discord") await sync().catch(() => {});
+    if (err.message === "Войдите повторно") await sync().catch(() => {});
     toast(err.message);
   }
 }

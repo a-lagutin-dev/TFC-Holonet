@@ -68,10 +68,14 @@ test("SQL", async (t) => {
       "','writer@login.tfc-holonet.invalid');",
   );
   await db.exec(
-    `create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('amr', jsonb_build_array(jsonb_build_object('method',current_setting('app.method',true))))$$;set app.method='oauth';insert into auth.identities values ('${id(1)}','discord'),('${id(2)}','discord');`,
+    `create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('session_id',current_setting('app.sid',true),'amr', jsonb_build_array(jsonb_build_object('method',current_setting('app.method',true))))$$;set app.method='oauth';insert into auth.identities values ('${id(1)}','discord'),('${id(2)}','discord');`,
   );
   await db.exec(read("schema.sql"));
   await db.exec(read("schema.sql"));
+  await db.exec(
+    "create role service_role;create table auth.sessions(id uuid primary key,user_id uuid)",
+  );
+  await db.exec(read("login-v12.sql"));
   await db.exec("update desk set owner_id='" + id(1) + "'; set role anon");
   await db.exec(
     `reset role;insert into staff(uid,login) values ('${id(1)}','boss'),('${id(2)}','writer');set role anon`,
@@ -108,12 +112,59 @@ test("SQL", async (t) => {
     await assert.rejects(call("save", { post, rev: 0 }), /Нет доступа/);
   });
   await t.test(
-    "Вход по паролю закрыт даже для привязанного администратора",
+    "Прямой вход без проверки лимита отклонён даже для администратора",
     async () => {
       await user(1);
       await db.exec("set app.method='password'");
       await assert.rejects(call(), /Войдите через Discord/);
       await assert.rejects(call("people"), /Войдите через Discord/);
+      await db.exec("set app.method='oauth'");
+    },
+  );
+  await t.test(
+    "Лимиты входа, окно, права и разрешение одной сессии",
+    async () => {
+      await assert.rejects(
+        db.exec("select login_reserve('writer','ip')"),
+        /permission/,
+      );
+      await assert.rejects(
+        db.exec("select login_approve('writer',null,null)"),
+        /permission/,
+      );
+      await db.exec("reset role");
+      const reserve = async (name, ip) =>
+        (await db.query("select login_reserve($1,$2) delay", [name, ip]))
+          .rows[0].delay;
+      for (let i = 0; i < 5; i++)
+        assert.equal(await reserve("writer", "ip" + i), 0);
+      assert.ok((await reserve("writer", "another")) > 0);
+      for (let i = 0; i < 25; i++)
+        assert.equal(await reserve("other" + i, "same"), 0);
+      assert.ok((await reserve("more", "same")) > 0);
+      await db.exec(
+        "update login_windows set touched=now()-interval '16 minutes'",
+      );
+      assert.equal(await reserve("writer", "same"), 0);
+      await db.query("insert into auth.sessions values ($1,$2)", [
+        id(8),
+        id(2),
+      ]);
+      const approve = async (name) =>
+        (
+          await db.query("select login_approve($1,$2,$3) ok", [
+            name,
+            id(2),
+            id(8),
+          ])
+        ).rows[0].ok;
+      assert.equal(await approve("boss"), false);
+      assert.equal(await approve("writer"), true);
+      await user(2);
+      await db.exec("set app.method='password'; set app.sid='" + id(8) + "'");
+      assert.equal((await call()).role, "member");
+      await db.exec("set app.sid='" + id(7) + "'");
+      await assert.rejects(call(), /Войдите через Discord/);
       await db.exec("set app.method='oauth'");
     },
   );
@@ -245,20 +296,17 @@ test("SQL", async (t) => {
   });
   await db.close();
 });
-test("Для входа доступен только Discord", () => {
+test("Вход по логину и Discord без регистрации", () => {
   const d = page();
   d.querySelector("[data-a=user]").click();
   assert.match(
     d.querySelector("button.discord").textContent,
     /Войти через Discord/,
   );
-  assert.equal(
-    d.querySelector("dialog input,dialog form,[data-a=register]"),
-    null,
-  );
+  assert.equal(d.querySelector("[data-a=register]"), null);
   assert.ok(d.querySelector("button.discord"));
 });
-test("Отключение Discord не открывает вход по паролю", async () => {
+test("Парольный вход доступен независимо от Discord", async () => {
   const d = page();
   d.defaultView.fetch = async () => ({
     ok: true,
@@ -270,7 +318,7 @@ test("Отключение Discord не открывает вход по пар�
     d.querySelector("[role=alert]").textContent,
     /временно недоступен/,
   );
-  assert.equal(d.querySelector("input[type=password]"), null);
+  assert.ok(d.querySelector("input[type=password]"));
 });
 function callback(uid = null) {
   const w = page().defaultView;

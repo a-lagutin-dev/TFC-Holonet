@@ -69,9 +69,12 @@ function picture(p) {
     '<img alt="" src="' +
     esc(
       p.img?.startsWith("https://") ||
-        /^img\/[0-5]\.webp\?v=([2-9]|10|11)$/.test(p.img)
-        ? p.img.replace(/^((?:img\/)[0-5]\.webp\?v=)(?:[2-9]|10)$/, "$1" + "11")
-        : "img/" + (p.side ? 5 : 0) + ".webp?v=11",
+        /^img\/[0-5]\.webp\?v=([2-9]|10|11|12)$/.test(p.img)
+        ? p.img.replace(
+            /^((?:img\/)[0-5]\.webp\?v=)(?:[2-9]|10|11)$/,
+            "$1" + "12",
+          )
+        : "img/" + (p.side ? 5 : 0) + ".webp?v=12",
     ) +
     '">'
   );
@@ -225,7 +228,7 @@ function render() {
   document.body.className = side ? "red" : "";
   let name = side ? "Вестник Независимых Систем" : "Голос Корусанта";
   document.title = name + " • TFC";
-  let logo = '<img width="21" alt="" src="logo.svg?v=11">';
+  let logo = '<img width="21" alt="" src="logo.svg?v=12">';
   $("header").innerHTML =
     '<div class="bar"><div class="switch"><a href="#rep/">' +
     logo +
