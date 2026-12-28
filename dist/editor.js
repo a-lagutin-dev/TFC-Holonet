@@ -277,17 +277,19 @@ function bindEditor(post) {
       "</p>";
     proof.querySelector(".text").innerHTML = articleText(body.value);
   }
-  function cover() {
+  function cover(local) {
+    clearTimeout(timer);
     const img = f.img.value.trim();
     poster.querySelector("img")?.remove();
     if (img && (!img.startsWith("https://") || !f.img.validity.valid)) {
       note.textContent = "Укажите прямую HTTPS-ссылку на изображение.";
       return;
     }
-    const src = img || (post.img?.startsWith("img/") ? post.img : "");
+    const src = local ?? (img || (post.img?.startsWith("img/") ? post.img : ""));
     const element = document.createElement("template");
     element.innerHTML = picture({ img: src, side });
     const photo = element.content.firstElementChild;
+    if (local) photo.src = local;
     note.textContent = "Загрузка обложки…";
     photo.onload = () => {
       if (photo.isConnected)
@@ -341,6 +343,7 @@ function bindEditor(post) {
     clearTimeout(timer);
     cover();
   });
+  bindMedia(form, cover);
   update();
   cover();
 }

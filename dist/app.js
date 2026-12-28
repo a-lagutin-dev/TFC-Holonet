@@ -64,20 +64,19 @@ function modal(title, html) {
     '<p role="alert"></p>';
   dialog.showModal();
 }
+document.addEventListener("error", (e) => {
+  const image = e.target;
+  if (!image.dataset?.fallback || image.closest("#proof")) return;
+  const fallback = image.dataset.fallback;
+  delete image.dataset.fallback;
+  if (image.getAttribute("src") !== fallback) image.src = fallback;
+}, true);
 function picture(p) {
-  return (
-    '<img alt="" src="' +
-    esc(
-      p.img?.startsWith("https://") ||
-        /^img\/[0-5]\.webp\?v=([2-9]|10|11|12)$/.test(p.img)
-        ? p.img.replace(
-            /^((?:img\/)[0-5]\.webp\?v=)(?:[2-9]|10|11)$/,
-            "$1" + "12",
-          )
-        : "img/" + (p.side ? 5 : 0) + ".webp?v=12",
-    ) +
-    '">'
-  );
+  const fallback = "img/" + (p.side ? 5 : 0) + ".webp?v=13";
+  const local = /^img\/[0-5]\.webp(?:\?v=\d+)?$/.test(p.img);
+  const src = local ? p.img.split("?")[0]+"?v=13" :
+    p.img?.startsWith("https://") ? p.img : fallback;
+  return '<img alt="" data-fallback="' + fallback + '" src="' + esc(src) + '">';
 }
 function meta(p) {
   return (
@@ -228,7 +227,7 @@ function render() {
   document.body.className = side ? "red" : "";
   let name = side ? "Вестник Независимых Систем" : "Голос Корусанта";
   document.title = name + " • TFC";
-  let logo = '<img width="21" alt="" src="logo.svg?v=12">';
+  let logo = '<img width="21" alt="" src="logo.svg?v=13">';
   $("header").innerHTML =
     '<div class="bar"><div class="switch"><a href="#rep/">' +
     logo +

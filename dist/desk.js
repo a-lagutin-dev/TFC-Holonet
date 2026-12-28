@@ -102,7 +102,7 @@ function form(title, fields, submit, fn, extra = "") {
     let b = e.submitter;
     b.disabled = true;
     try {
-      await fn(Object.fromEntries(new FormData(e.target)));
+      await fn(Object.fromEntries(new FormData(e.target)), e.target);
     } catch (err) {
       $("dialog [role=alert]").textContent = err.message;
     } finally {
@@ -309,6 +309,7 @@ async function account(a, id, draft) {
           input("lead", "Лид", "area", p.lead, "required maxlength=280") +
           editorText(p.body) +
           (edit ? coverControls() : "") +
+          fileControls() +
           input(
             "img",
             "Обложка HTTPS",
@@ -357,13 +358,14 @@ async function account(a, id, draft) {
           ) +
           "</div>",
         "Сохранить",
-        async (v) => {
+        async (v, articleForm) => {
           if (v.status === "scheduled" && !v.due)
             throw Error("Выберите время отправки");
+          v.img = await articleForm.prepareCover(v.img, p.img);
           await rpc("save", {
             post: {
               ...v,
-              img: v.img || (p.img?.startsWith("img/") ? p.img : ""),
+              img: v.img,
               cat: +v.cat,
               side,
               id: articleId,

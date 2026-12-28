@@ -665,3 +665,32 @@ test("Подпункты • кнопки, предпросмотр и сохр�
   assert.equal(body.value, "- Тема\n  - ");
   w.close();
 });
+test("Обложка • резервная картинка для каждой стороны без цикла",()=>{
+  const d=page(), w=d.defaultView;
+  for(const side of [0,1]){
+    const box=d.createElement("div");
+    d.body.append(box);
+    box.innerHTML=w.picture({img:"https://example.org/lost.webp",side});
+    const img=box.firstElementChild;
+    img.dispatchEvent(new w.Event("error"));
+    assert.ok(img.src.endsWith("img/"+(side?5:0)+".webp?v=13"));
+    assert.equal(img.dataset.fallback,undefined);
+    box.remove();
+  }
+  w.close();
+});
+test("Обложка • сохранённые файлы используются повторно и выбор можно сбросить",async()=>{
+  const d=page(), w=d.defaultView;
+  await new Promise(resolve=>setTimeout(resolve,0));
+  w.eval('session={};state={role:"full_editor",posts:[],rev:0}');
+  await w.account("edit",null,{body:"Текст",img:"img/3.webp?v=2"});
+  const form=d.querySelector("dialog form");
+  const url=w.config.url+"/storage/v1/object/public/news-covers/editor/test.webp";
+  assert.equal(await form.prepareCover(url),url);
+  assert.match(form.querySelector("#cover-file").accept,/webp/);
+  form.querySelector("#reset-cover").click();
+  assert.equal(await form.prepareCover("","img/3.webp?v=2"),"");
+  await assert.rejects(w.encodeCover({size:10485761,type:"image/png"}));
+  await assert.rejects(w.encodeCover({size:1200,type:"image/svg+xml"}));
+  w.close();
+});
